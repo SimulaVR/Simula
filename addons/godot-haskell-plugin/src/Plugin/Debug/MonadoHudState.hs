@@ -252,6 +252,8 @@ recordMonadoHudCompositorTimingSession timing state =
   state
     { monadoHudStateWorstCompositorSessionMs =
         updateSessionMax (monadoHudStateWorstCompositorSessionMs state) (monadoCompositorWakeToSubmitMs timing)
+    , monadoHudStateWorstCompositorEstimateSessionMs =
+        updateSessionMax (monadoHudStateWorstCompositorEstimateSessionMs state) (monadoCompositorEstimateMs timing)
     , monadoHudStateWorstCompositorSubmitToInferredGpuDoneSessionMs =
         updateSessionMax (monadoHudStateWorstCompositorSubmitToInferredGpuDoneSessionMs state) (monadoCompositorSubmitToInferredGpuDoneMs timing)
     , monadoHudStateWorstCompositorInferredGpuDoneToDesiredSessionMs =

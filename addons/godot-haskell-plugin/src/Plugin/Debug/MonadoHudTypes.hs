@@ -102,6 +102,8 @@ data MonadoAppTiming = MonadoAppTiming
 data MonadoCompositorTiming = MonadoCompositorTiming
   { -- (when_submitted_ns - when_woke_ns) / 1e6; HUD "compositor cpu time" actual.
     monadoCompositorWakeToSubmitMs                 :: Maybe Double
+  -- Per-frame compositor pacing budget, excluding the separate present margin.
+  , monadoCompositorEstimateMs                     :: Maybe Double
   -- (gpu_end_ns - when_submitted_ns) / 1e6 when GPU timestamps are available, otherwise
   -- ((actual_present_time_ns - present_margin_ns) - when_submitted_ns) / 1e6.
   , monadoCompositorSubmitToInferredGpuDoneMs      :: Maybe Double
@@ -229,6 +231,7 @@ data PendingMonadoAppTiming = PendingMonadoAppTiming
 data PendingMonadoCompositorTiming = PendingMonadoCompositorTiming
   { -- Parsed from "when_woke_ns:"; start point for wake-to-submit and wake-to-present.
     pendingCompositorWhenWokeNs       :: Maybe Integer
+  , pendingCompositorEstimateNs       :: Maybe Integer
   -- Parsed from "when_submitted_ns:"; end of compositor CPU work and start point for inferred GPU tail.
   , pendingCompositorWhenSubmittedNs  :: Maybe Integer
   -- Parsed from "when_infoed_ns:"; used for info-after-actual-present.
@@ -275,6 +278,7 @@ data MonadoHudState = MonadoHudState
   , monadoHudStateWorstAppGpuEstimateSessionMs :: Maybe Double
   , monadoHudStateWorstAppGpuObservedSessionMs :: Maybe Double
   , monadoHudStateWorstCompositorSessionMs  :: Maybe Double
+  , monadoHudStateWorstCompositorEstimateSessionMs :: Maybe Double
   , monadoHudStateWorstCompositorSubmitToInferredGpuDoneSessionMs :: Maybe Double
   , monadoHudStateWorstCompositorInferredGpuDoneToDesiredSessionMs :: Maybe Double
   , monadoHudStateWorstCompositorSubmitToActualPresentSessionMs :: Maybe Double
@@ -355,6 +359,9 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   , debugMonadoHudSnapshotWorstAppGpuObservedSessionMs :: Maybe Double
   , debugMonadoHudSnapshotAvgAppGpuObservedMs    :: Maybe Double
   , debugMonadoHudSnapshotLatestCompositorTiming :: Maybe MonadoCompositorTiming
+  , debugMonadoHudSnapshotAvgCompositorEstimateMs :: Maybe Double
+  , debugMonadoHudSnapshotWorstCompositorEstimateWindowMs :: Maybe Double
+  , debugMonadoHudSnapshotWorstCompositorEstimateSessionMs :: Maybe Double
   , debugMonadoHudSnapshotWorstCompositorWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstCompositorSessionMs :: Maybe Double
   , debugMonadoHudSnapshotAvgCompositorMs        :: Maybe Double
@@ -417,6 +424,7 @@ emptyMonadoHudState =
     , monadoHudStateWorstAppGpuEstimateSessionMs = Nothing
     , monadoHudStateWorstAppGpuObservedSessionMs = Nothing
     , monadoHudStateWorstCompositorSessionMs = Nothing
+    , monadoHudStateWorstCompositorEstimateSessionMs = Nothing
     , monadoHudStateWorstCompositorSubmitToInferredGpuDoneSessionMs = Nothing
     , monadoHudStateWorstCompositorInferredGpuDoneToDesiredSessionMs = Nothing
     , monadoHudStateWorstCompositorSubmitToActualPresentSessionMs = Nothing
@@ -435,6 +443,7 @@ emptyPendingMonadoCompositorTiming :: PendingMonadoCompositorTiming
 emptyPendingMonadoCompositorTiming =
   PendingMonadoCompositorTiming
     { pendingCompositorWhenWokeNs = Nothing
+    , pendingCompositorEstimateNs = Nothing
     , pendingCompositorWhenSubmittedNs = Nothing
     , pendingCompositorWhenInfoedNs = Nothing
     , pendingCompositorDesiredPresentNs = Nothing

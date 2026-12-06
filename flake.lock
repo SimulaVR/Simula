@@ -259,17 +259,17 @@
         "treefmt-nix": "treefmt-nix_4"
       },
       "locked": {
-        "lastModified": 1779837391,
-        "narHash": "sha256-6RWA2ZkmT1sDhNEr9e0/nMZeLfbnJ6TQzPmf2WDG6O4=",
+        "lastModified": 1796575243,
+        "narHash": "sha256-TnsOgW8JB9PtiTjzWTFicsUzSrd2ph7NQWqqMcc0+YM=",
         "ref": "refs/heads/xr50",
-        "rev": "f96a3483505882c0282bc095718644afe4cbd479",
-        "revCount": 7223,
+        "rev": "b0973e03907111189319073056e5ee11d3d717d4",
+        "revCount": 7224,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/monado-xv"
       },
       "original": {
-        "rev": "f96a3483505882c0282bc095718644afe4cbd479",
+        "rev": "b0973e03907111189319073056e5ee11d3d717d4",
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/monado-xv"

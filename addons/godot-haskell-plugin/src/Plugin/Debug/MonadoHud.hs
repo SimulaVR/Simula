@@ -544,10 +544,10 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                 , monadoHudRowHot = False
                 , monadoHudRowWarn = warn
                 }
-        let actualOnlyTimingRow label sampleCount latestActual avgActual worstWindowActual worstSessionActual warn =
+        let actualOnlyTimingRow label latestActual avgActual worstWindowActual worstSessionActual warn =
               MonadoHudRow
                 { monadoHudRowMetric = label
-                , monadoHudRowCount = show sampleCount
+                , monadoHudRowCount = ""
                 , monadoHudRowRate = ""
                 , monadoHudRowLatest = plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne latestActual)
                 , monadoHudRowAverage = plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne avgActual)
@@ -683,35 +683,27 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   False
               , timingRow
                   "monado compositor time"
-                  unknown
+                  (compTiming >>= monadoCompositorEstimateMs)
                   latestCompositorActual
-                  unknown
+                  (debugMonadoHudSnapshotAvgCompositorEstimateMs snapshot)
                   avgCompositorActual
-                  unknown
+                  (debugMonadoHudSnapshotWorstCompositorEstimateWindowMs snapshot)
                   worstWindowCompositorActual
-                  unknown
+                  (debugMonadoHudSnapshotWorstCompositorEstimateSessionMs snapshot)
                   worstSessionCompositorActual
                   False
-              , timingRow
+              , actualOnlyTimingRow
                   "  cpu time"
-                  unknown
                   latestCompositorCpuActual
-                  unknown
                   (debugMonadoHudSnapshotAvgCompositorMs snapshot)
-                  unknown
                   (debugMonadoHudSnapshotWorstCompositorWindowMs snapshot)
-                  unknown
                   (debugMonadoHudSnapshotWorstCompositorSessionMs snapshot)
                   False
-              , timingRow
+              , actualOnlyTimingRow
                   "  gpu time"
-                  unknown
                   latestCompositorGpuActual
-                  unknown
                   (debugMonadoHudSnapshotAvgCompositorSubmitToInferredGpuDoneMs snapshot)
-                  unknown
                   (debugMonadoHudSnapshotWorstCompositorSubmitToInferredGpuDoneWindowMs snapshot)
-                  unknown
                   (debugMonadoHudSnapshotWorstCompositorSubmitToInferredGpuDoneSessionMs snapshot)
                   False
               , timingRow

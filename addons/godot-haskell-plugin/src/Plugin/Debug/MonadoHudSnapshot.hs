@@ -66,6 +66,9 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotWorstAppGpuObservedSessionMs = monadoHudStateWorstAppGpuObservedSessionMs state
     , debugMonadoHudSnapshotAvgAppGpuObservedMs = average appGpuObservedValues
     , debugMonadoHudSnapshotLatestCompositorTiming = monadoTimedValue <$> lastMaybe compositorSamples
+    , debugMonadoHudSnapshotAvgCompositorEstimateMs = average compositorEstimateValues
+    , debugMonadoHudSnapshotWorstCompositorEstimateWindowMs = maxMaybe compositorEstimateValues
+    , debugMonadoHudSnapshotWorstCompositorEstimateSessionMs = monadoHudStateWorstCompositorEstimateSessionMs state
     , debugMonadoHudSnapshotWorstCompositorWindowMs = maxMaybe compositorValues
     , debugMonadoHudSnapshotWorstCompositorSessionMs = monadoHudStateWorstCompositorSessionMs state
     , debugMonadoHudSnapshotAvgCompositorMs = average compositorValues
@@ -104,6 +107,7 @@ buildDebugMonadoHudSnapshot now path state =
     frameSkipEvents = Foldable.toList (monadoHudStateFrameSkipEvents trimmed)
     appSamples = Foldable.toList (monadoHudStateAppTimingSamples trimmed)
     compositorSamples = Foldable.toList (monadoHudStateCompositorTimingSamples trimmed)
+    compositorEstimateValues = mapMaybe (monadoCompositorEstimateMs . monadoTimedValue) compositorSamples
     openXRSamples = Foldable.toList (monadoHudStateOpenXRFrameTimingSamples trimmed)
     ghcGCSamples = Foldable.toList (monadoHudStateGhcGCFrameTimingSamples trimmed)
     displayMisses = List.filter (\event -> monadoHudFrameSkipEventKind event == MonadoHudDisplayMiss) frameSkipEvents

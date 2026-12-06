@@ -134,6 +134,7 @@ completePendingAppTiming pending = do
 startsMonadoCompositorTimingBlock :: String -> Bool
 startsMonadoCompositorTimingBlock line =
   startsNewMonadoCompositorTimingBlock line
+    || "expected_comp_time_ns:" `List.isInfixOf` line
     || "when_woke_ns:" `List.isInfixOf` line
     || "when_submitted_ns:" `List.isInfixOf` line
     || "when_infoed_ns:" `List.isInfixOf` line
@@ -164,6 +165,8 @@ startsNewMonadoCompositorTimingBlock line =
 --   TRACE [u_pacing_compositor]     present_margin_ms: 4.20
 updatePendingCompositorTimingFromLine :: PendingMonadoCompositorTiming -> String -> PendingMonadoCompositorTiming
 updatePendingCompositorTimingFromLine pending line
+  | "expected_comp_time_ns:" `List.isInfixOf` line =
+      pending { pendingCompositorEstimateNs = parseIntegerAfter "expected_comp_time_ns:" line }
   | "when_woke_ns:" `List.isInfixOf` line =
       pending { pendingCompositorWhenWokeNs = parseIntegerAfter "when_woke_ns:" line }
   | "when_submitted_ns:" `List.isInfixOf` line =
@@ -192,6 +195,7 @@ completePendingCompositorTiming pending
       Just
         MonadoCompositorTiming
           { monadoCompositorWakeToSubmitMs = wakeToSubmit
+          , monadoCompositorEstimateMs = (\ns -> fromIntegral ns / 1000000.0) <$> pendingCompositorEstimateNs pending
           , monadoCompositorSubmitToInferredGpuDoneMs = submitToInferredGpuDone
           , monadoCompositorInferredGpuDoneToDesiredMs = inferredGpuDoneToDesired
           , monadoCompositorSubmitToActualPresentMs = submitToActualPresent
