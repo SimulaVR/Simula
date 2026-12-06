@@ -860,14 +860,7 @@ formatMonadoHudHeader snapshot =
   "MONADO"
     ++ " window="
     ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
-    ++ "s comp_warn="
-    ++ show (debugMonadoHudSnapshotDisplayMissCount snapshot)
-    ++ " stale_drop="
-    ++ show (debugMonadoHudSnapshotOldFrameDropCount snapshot)
-    ++ " app_obs="
-    ++ formatMaybeMs (monadoAppObservedTotalMs <$> debugMonadoHudSnapshotLatestAppTiming snapshot)
-    ++ " comp="
-    ++ formatMaybeMs (debugMonadoHudSnapshotLatestCompositorTiming snapshot >>= monadoCompositorWakeToSubmitMs)
+    ++ "s"
 
 formatMaybeMs :: Maybe Double -> String
 formatMaybeMs Nothing = "n/a"
