@@ -542,10 +542,11 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                 , monadoHudRowHot = False
                 , monadoHudRowWarn = warn
                 }
-        let actualOnlyTimingRowWithLatestCell label sampleCount latestCell avgActual worstWindowActual worstSessionActual warn =
+        let actualOnlyTimingRowWithLatestCell :: String -> Maybe Int -> [MonadoHudCellSegment] -> Maybe Double -> Maybe Double -> Maybe Double -> Bool -> MonadoHudRow
+            actualOnlyTimingRowWithLatestCell label sampleCount latestCell avgActual worstWindowActual worstSessionActual warn =
               MonadoHudRow
                 { monadoHudRowMetric = label
-                , monadoHudRowCount = show sampleCount
+                , monadoHudRowCount = maybe "" show sampleCount
                 , monadoHudRowRate = ""
                 , monadoHudRowLatest = latestCell
                 , monadoHudRowAverage = plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne avgActual)
@@ -592,7 +593,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   Nothing
               , actualOnlyTimingRowWithLatestCell
                   "godot pre-openxr work"
-                  (debugMonadoHudSnapshotOpenXRFrameTimingSampleCount snapshot)
+                  (Just $ debugMonadoHudSnapshotOpenXRFrameTimingSampleCount snapshot)
                   (missingOpenXRLatestCell (openXRFrameTimingSampleGodotFrameStartToXrWaitFrameMs <$> debugMonadoHudSnapshotLatestOpenXRFrameTimingSample snapshot))
                   (debugMonadoHudSnapshotAvgOpenXRGodotFrameStartToXrWaitFrameMs snapshot)
                   (debugMonadoHudSnapshotWorstOpenXRGodotFrameStartToXrWaitFrameWindowMs snapshot)
@@ -600,7 +601,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   False
               , actualOnlyTimingRowWithLatestCell
                   "  GC time"
-                  (debugMonadoHudSnapshotGhcGCFrameTimingSampleCount snapshot)
+                  (Just $ debugMonadoHudSnapshotGhcGCFrameTimingSampleCount snapshot)
                   (missingGCLatestCell (ghcGCFrameTimingSampleGcMs <$> debugMonadoHudSnapshotLatestGhcGCFrameTimingSample snapshot))
                   (debugMonadoHudSnapshotAvgGhcGCTimeMs snapshot)
                   (debugMonadoHudSnapshotWorstGhcGCTimeWindowMs snapshot)
@@ -608,7 +609,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   False
               , actualOnlyTimingRowWithLatestCell
                   "  non-GC time"
-                  (debugMonadoHudSnapshotGhcGCFrameTimingSampleCount snapshot)
+                  Nothing
                   (missingGCLatestCell (ghcGCFrameTimingSampleNonGCGodotFrameStartToXrWaitFrameMs <$> debugMonadoHudSnapshotLatestGhcGCFrameTimingSample snapshot))
                   (debugMonadoHudSnapshotAvgNonGCGodotFrameStartToXrWaitFrameMs snapshot)
                   (debugMonadoHudSnapshotWorstNonGCGodotFrameStartToXrWaitFrameWindowMs snapshot)
@@ -616,7 +617,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   False
               , actualOnlyTimingRowWithLatestCell
                   "xrWaitFrame sleep"
-                  (debugMonadoHudSnapshotOpenXRFrameTimingSampleCount snapshot)
+                  Nothing
                   (missingOpenXRLatestCell (openXRFrameTimingSampleXrWaitFrameSleepMs <$> debugMonadoHudSnapshotLatestOpenXRFrameTimingSample snapshot))
                   (debugMonadoHudSnapshotAvgOpenXRXrWaitFrameSleepMs snapshot)
                   (debugMonadoHudSnapshotWorstOpenXRXrWaitFrameSleepWindowMs snapshot)
