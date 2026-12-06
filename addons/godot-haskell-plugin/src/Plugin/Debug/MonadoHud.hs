@@ -383,8 +383,26 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
   warnColor <- (toLowLevel $ (rgb 1.0 0.78 0.25) `withOpacity` 1.0) :: IO GodotColor
   aheadColor <- (toLowLevel $ (rgb 0.30 0.92 0.43) `withOpacity` 1.0) :: IO GodotColor
   lineColor <- (toLowLevel $ (rgb 1.0 1.0 1.0) `withOpacity` 0.18) :: IO GodotColor
+  let colorForTone tone =
+        case tone of
+          MonadoHudToneNeutral -> neutralColor
+          MonadoHudToneEstimate -> estimateColor
+          MonadoHudToneActual -> headerColor
+          MonadoHudToneDeltaAhead -> aheadColor
+          MonadoHudToneDeltaMiss -> hotColor
+          MonadoHudToneHot -> hotColor
+          MonadoHudToneWarn -> warnColor
   let headerBaseline = top + fontAscent
-  drawText (formatMonadoHudHeader snapshot) headerColor left headerBaseline availableWidth
+  let headerText = formatMonadoHudHeader snapshot
+  drawText headerText headerColor left headerBaseline availableWidth
+  headerWidth <- measureTextWidth headerText
+  drawColorLegend
+    [ (estimateColor, " = monado's estimated value    ")
+    , (headerColor, " = actually measured value    ")
+    , (aheadColor, " = positive difference    ")
+    , (hotColor, " = negative difference")
+    ]
+    (left + headerWidth + 16) headerBaseline (left + availableWidth)
   drawEventStrip stripTop stripHeight
   drawBoldText "metric" headerColor left tableTop metricWidth
   drawRightAlignedBoldText "count (window)" headerColor countRight tableTop countWidth
@@ -395,12 +413,10 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
   drawRightAlignedBoldText "worst (session)" headerColor worstSessionRight tableTop worstSessionWidth
   drawHorizontalLine lineColor (tableTop + 5)
   drawRows
+    colorForTone
     neutralColor
-    headerColor
-    estimateColor
     hotColor
     warnColor
-    aheadColor
     lineColor
     lineStep
     metricWidth
@@ -419,12 +435,10 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
     (tableTop + lineStep)
   where
     drawRows
+      colorForTone
       neutralColor
-      actualColor
-      estimateColor
       hotColor
       warnColor
-      aheadColor
       lineColor
       lineStep
       metricWidth
@@ -734,15 +748,6 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   unknown
                   False
               ]
-        let colorForTone tone =
-              case tone of
-                MonadoHudToneNeutral -> neutralColor
-                MonadoHudToneEstimate -> estimateColor
-                MonadoHudToneActual -> actualColor
-                MonadoHudToneDeltaAhead -> aheadColor
-                MonadoHudToneDeltaMiss -> hotColor
-                MonadoHudToneHot -> hotColor
-                MonadoHudToneWarn -> warnColor
         forM_ (take rowsAvailable $ zip [0 :: Int ..] rows) $ \(rowIndex, row) -> do
           let sectionGap = if rowIndex >= 3 then lineStep * 2 else 0
           let baseline = firstBaseline + lineStep * fromIntegral rowIndex + sectionGap
@@ -818,6 +823,24 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
       drawText text color x baseline maxWidth
       drawText text color (x + 1) baseline maxWidth
 
+    measureTextWidth text =
+      bracket
+        (toLowLevel (pack text) :: IO GodotString)
+        Api.godot_string_destroy
+        (\textStr -> do
+          V2 textWidth _ <- G.get_string_size (safeCast debugFont :: GodotFont) textStr >>= fromLowLevel :: IO (V2 Float)
+          return textWidth)
+
+    drawColorLegend entries startX baseline right = do
+      let blockSize = 12
+      void $ foldM (\x (color, label) -> do
+        rect <- toLowLevel (V2 (V2 x (baseline - blockSize)) (V2 blockSize blockSize)) :: IO GodotRect2
+        G.draw_rect cb rect color True 1.0 False
+        let textX = x + blockSize
+        drawText label color textX baseline (max 0 (right - textX))
+        textWidth <- measureTextWidth label
+        return (textX + textWidth)) startX entries
+
     drawRightAlignedText text color right baseline maxWidth =
       bracket
         (toLowLevel (pack text) :: IO GodotString)
@@ -858,8 +881,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
 
 formatMonadoHudHeader :: DebugMonadoHudSnapshot -> String
 formatMonadoHudHeader snapshot =
-  "MONADO"
-    ++ " window="
+  "window="
     ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
     ++ "s"
 
