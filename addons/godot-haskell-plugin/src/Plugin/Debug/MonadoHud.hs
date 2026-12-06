@@ -702,28 +702,6 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   (debugMonadoHudSnapshotWorstTargetMarginSessionMs snapshot)
                   (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
                   (maybe False (<= 0.5) latestMarginActual)
-              , timingRow
-                  "total (without sleep/margins)"
-                  unknown
-                  latestKnownWithoutSleepActual
-                  unknown
-                  avgKnownWithoutSleepActual
-                  unknown
-                  worstWindowKnownWithoutSleepActual
-                  unknown
-                  worstSessionKnownWithoutSleepActual
-                  False
-              , timingRow
-                  "total"
-                  unknown
-                  latestTotalActual
-                  unknown
-                  avgTotalActual
-                  unknown
-                  unknown
-                  unknown
-                  unknown
-                  False
               ]
         forM_ (take rowsAvailable $ zip [0 :: Int ..] rows) $ \(rowIndex, row) -> do
           let sectionGap = if rowIndex >= 3 then lineStep * 2 else 0
