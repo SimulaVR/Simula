@@ -10,6 +10,7 @@ import System.Environment
 import System.IO.Unsafe
 import Text.Read (readMaybe)
 
+import Plugin.Debug.MonadoHudLog (MonadoLogCursor)
 import Plugin.Debug.HudTypes
 
 debugMonadoHudEnabled :: IO Bool
@@ -255,7 +256,7 @@ data PendingMonadoCompositorTiming = PendingMonadoCompositorTiming
 
 data MonadoHudState = MonadoHudState
   { monadoHudStateLogPath                 :: Maybe FilePath
-  , monadoHudStateLogOffset               :: Integer
+  , monadoHudStateLogCursor               :: Maybe MonadoLogCursor
   , monadoHudStatePartialLine             :: String
   , monadoHudStateFrameSkipEvents         :: Seq MonadoHudFrameSkipEvent
   , monadoHudStateAppTimingSamples        :: Seq (MonadoTimed MonadoAppTiming)
@@ -401,7 +402,7 @@ emptyMonadoHudState :: MonadoHudState
 emptyMonadoHudState =
   MonadoHudState
     { monadoHudStateLogPath = Nothing
-    , monadoHudStateLogOffset = 0
+    , monadoHudStateLogCursor = Nothing
     , monadoHudStatePartialLine = ""
     , monadoHudStateFrameSkipEvents = Seq.empty
     , monadoHudStateAppTimingSamples = Seq.empty

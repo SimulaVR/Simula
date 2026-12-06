@@ -107,6 +107,7 @@ library
       Plugin.Debug.MonadoHudSnapshot
       Plugin.Debug.MonadoHudState
       Plugin.Debug.MonadoHudTypes
+      Plugin.Debug.MonadoHudLog
       Plugin.Debug.ProfileHud
       Plugin.Debug.ProfileHudTypes
       Plugin.CanvasAR
@@ -169,6 +170,7 @@ foreign-library godot-haskell-plugin
     Plugin.Debug.MonadoHudSnapshot
     Plugin.Debug.MonadoHudState
     Plugin.Debug.MonadoHudTypes
+    Plugin.Debug.MonadoHudLog
     Plugin.Debug.ProfileHud
     Plugin.Debug.ProfileHudTypes
     Plugin.CanvasAR

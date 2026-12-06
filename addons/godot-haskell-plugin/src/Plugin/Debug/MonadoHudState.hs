@@ -14,6 +14,7 @@ import System.Environment
 import System.FilePath ((</>))
 import System.IO.Unsafe
 
+import Plugin.Debug.MonadoHudLog (MonadoLogCursor)
 import Plugin.Debug.MonadoHudParse
 import Plugin.Debug.MonadoHudGC (setDebugMonadoHudGhcGCFrameTimingActive)
 import Plugin.Debug.MonadoHudOpenXRFrameTiming (setOpenXRFrameTimingBridgeActive)
@@ -92,12 +93,12 @@ setDebugMonadoHudOpenXRFrameTimingActive active = do
         writeTVar debugMonadoHudSnapshotCacheVar Nothing
     setDebugMonadoHudGhcGCFrameTimingActive active
 
-processMonadoHudChunk :: UTCTime -> FilePath -> Integer -> Bool -> String -> MonadoHudState -> MonadoHudState
-processMonadoHudChunk now path newOffset resetLog chunk state =
+processMonadoHudChunk :: UTCTime -> FilePath -> MonadoLogCursor -> Bool -> String -> MonadoHudState -> MonadoHudState
+processMonadoHudChunk now path cursor resetLog chunk state =
   trimMonadoHudState now $
     (List.foldl' (consumeMonadoHudLine now) baseState completeLines)
       { monadoHudStateLogPath = Just path
-      , monadoHudStateLogOffset = newOffset
+      , monadoHudStateLogCursor = Just cursor
       , monadoHudStatePartialLine = partialLine
       }
   where

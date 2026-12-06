@@ -10,7 +10,6 @@ import Control.Monad
 import Control.Monad.STM
 import Data.Colour
 import Data.Colour.SRGB.Linear
-import qualified Data.ByteString.Char8 as B
 import qualified Data.List as List
 import Data.Maybe
 import Data.Time.Clock
@@ -23,6 +22,7 @@ import Numeric (showFFloat)
 import System.Directory
 import System.IO
 
+import Plugin.Debug.MonadoHudLog
 import Plugin.Debug.MonadoHudSnapshot
 import Plugin.Debug.MonadoHudState
 import Plugin.Debug.MonadoHudGC
@@ -85,16 +85,16 @@ refreshDebugMonadoHudState now path = do
           recordMonadoHudError ("waiting for Monado log: " ++ path)
     else do
       state <- readTVarIO debugMonadoHudStateVar
-      readResult <- try (readMonadoLogChunk path state) :: IO (Either SomeException (Integer, Bool, String))
+      readResult <- try (readMonadoLogChunk path (monadoHudStateLogCursor state)) :: IO (Either SomeException (MonadoLogCursor, Bool, String))
       case readResult of
         Left err ->
           atomically $
             modifyTVar' debugMonadoHudStateVar $
               recordMonadoHudError ("failed reading Monado log: " ++ show err)
-        Right (newOffset, resetLog, chunk) ->
+        Right (cursor, resetLog, chunk) ->
           atomically $
             modifyTVar' debugMonadoHudStateVar $
-              processMonadoHudChunk now path newOffset resetLog chunk
+              processMonadoHudChunk now path cursor resetLog chunk
   openXRDrain <- drainDebugMonadoHudOpenXRFrameTiming
   let openXRFrameTimingSamples = openXRFrameTimingDrainSamples openXRDrain
   when (openXRFrameTimingDrainActive openXRDrain && not (openXRFrameTimingDrainFnsFound openXRDrain)) $
@@ -121,18 +121,6 @@ refreshDebugMonadoHudState now path = do
     atomically $
       modifyTVar' debugMonadoHudStateVar $
         recordMonadoHudGhcGCFrameTimingSamples now gcTimings
-
-readMonadoLogChunk :: FilePath -> MonadoHudState -> IO (Integer, Bool, String)
-readMonadoLogChunk path state =
-  withFile path ReadMode $ \handle -> do
-    size <- hFileSize handle
-    let pathChanged = monadoHudStateLogPath state /= Just path
-    let fileTruncated = size < monadoHudStateLogOffset state
-    let resetLog = pathChanged || fileTruncated
-    let offset = if resetLog then 0 else monadoHudStateLogOffset state
-    hSeek handle AbsoluteSeek offset
-    bytes <- B.hGetContents handle
-    return (size, resetLog, B.unpack bytes)
 
 queueDebugMonadoHudOutput :: DebugMonadoHudSnapshot -> IO ()
 queueDebugMonadoHudOutput snapshot = do
