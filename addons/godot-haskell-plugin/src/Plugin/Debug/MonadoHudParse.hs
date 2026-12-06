@@ -135,6 +135,7 @@ startsMonadoCompositorTimingBlock :: String -> Bool
 startsMonadoCompositorTimingBlock line =
   startsNewMonadoCompositorTimingBlock line
     || "expected_comp_time_ns:" `List.isInfixOf` line
+    || "target_present_margin_ns:" `List.isInfixOf` line
     || "when_woke_ns:" `List.isInfixOf` line
     || "when_submitted_ns:" `List.isInfixOf` line
     || "when_infoed_ns:" `List.isInfixOf` line
@@ -165,6 +166,8 @@ startsNewMonadoCompositorTimingBlock line =
 --   TRACE [u_pacing_compositor]     present_margin_ms: 4.20
 updatePendingCompositorTimingFromLine :: PendingMonadoCompositorTiming -> String -> PendingMonadoCompositorTiming
 updatePendingCompositorTimingFromLine pending line
+  | "target_present_margin_ns:" `List.isInfixOf` line =
+      pending { pendingCompositorTargetMarginNs = parseIntegerAfter "target_present_margin_ns:" line }
   | "expected_comp_time_ns:" `List.isInfixOf` line =
       pending { pendingCompositorEstimateNs = parseIntegerAfter "expected_comp_time_ns:" line }
   | "when_woke_ns:" `List.isInfixOf` line =
@@ -195,6 +198,7 @@ completePendingCompositorTiming pending
       Just
         MonadoCompositorTiming
           { monadoCompositorWakeToSubmitMs = wakeToSubmit
+          , monadoCompositorTargetMarginMs = (\ns -> fromIntegral ns / 1000000.0) <$> pendingCompositorTargetMarginNs pending
           , monadoCompositorEstimateMs = (\ns -> fromIntegral ns / 1000000.0) <$> pendingCompositorEstimateNs pending
           , monadoCompositorSubmitToInferredGpuDoneMs = submitToInferredGpuDone
           , monadoCompositorInferredGpuDoneToDesiredMs = inferredGpuDoneToDesired
@@ -203,11 +207,15 @@ completePendingCompositorTiming pending
           , monadoCompositorDesiredToActualPresentMs = desiredToActualPresent
           , monadoCompositorEarliestToActualPresentMs = earliestToActualPresent
           , monadoCompositorInfoAfterActualPresentMs = infoAfterActualPresent
-          , monadoCompositorPresentMarginMs = pendingCompositorPresentMarginMs pending
+          , monadoCompositorPresentMarginMs = actualMargin
           , monadoCompositorSinceLastFrameMs = pendingCompositorSinceLastFrameMs pending
           }
   | otherwise = Nothing
   where
+    actualMargin =
+      case pendingCompositorPresentMarginNs pending of
+        Just ns -> Just (fromIntegral ns / 1000000.0)
+        Nothing -> pendingCompositorPresentMarginMs pending
     hasActualMargin = isJust (pendingCompositorPresentMarginMs pending)
     hasMeasuredCompositorGpuDone = isJust wakeToSubmit && isJust submitToInferredGpuDone
     wakeToSubmit =

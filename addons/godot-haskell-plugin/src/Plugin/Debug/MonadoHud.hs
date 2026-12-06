@@ -220,6 +220,7 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     , "latest_compositor_wake_to_submit_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotLatestCompositorTiming snapshot >>= monadoCompositorWakeToSubmitMs)
     , "worst_window_compositor_wake_to_submit_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstCompositorWindowMs snapshot)
     , "worst_session_compositor_wake_to_submit_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstCompositorSessionMs snapshot)
+    , "latest_target_margin_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotLatestCompositorTiming snapshot >>= monadoCompositorTargetMarginMs)
     , "latest_present_margin_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotLatestCompositorTiming snapshot >>= monadoCompositorPresentMarginMs)
     , "worst_window_present_margin_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstPresentMarginWindowMs snapshot)
     , "worst_session_present_margin_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
@@ -385,7 +386,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
   drawText headerText headerColor left headerBaseline availableWidth
   headerWidth <- measureTextWidth headerText
   drawColorLegend
-    [ (estimateColor, " = monado's estimated value    ")
+    [ (estimateColor, " = monado's estimate or target    ")
     , (headerColor, " = actually measured value    ")
     , (aheadColor, " = positive difference    ")
     , (hotColor, " = negative difference")
@@ -454,11 +455,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
         let latestCompositorGpuActual = compTiming >>= monadoCompositorSubmitToInferredGpuDoneMs
         let latestCompositorActual = (+) <$> latestCompositorCpuActual <*> latestCompositorGpuActual
         let latestMarginActual = compTiming >>= monadoCompositorPresentMarginMs
-        let latestEstimatedMargin = compTiming >>= monadoCompositorInferredGpuDoneToDesiredMs
-        let latestMarginForWarn =
-              case latestEstimatedMargin of
-                Just _ -> latestEstimatedMargin
-                Nothing -> latestMarginActual
+        let latestTargetMargin = compTiming >>= monadoCompositorTargetMarginMs
         let sumMaybes values = sum <$> sequence values
         let latestKnownWithoutSleepActual = sumMaybes [latestPreXRActual, latestAppActual, latestCompositorActual]
         let latestTotalActual =
@@ -695,16 +692,16 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   (debugMonadoHudSnapshotWorstCompositorSubmitToInferredGpuDoneSessionMs snapshot)
                   False
               , timingRow
-                  "monado margins"
-                  latestEstimatedMargin
+                  "monado presentation margin"
+                  latestTargetMargin
                   (compTiming >>= monadoCompositorPresentMarginMs)
-                  (debugMonadoHudSnapshotAvgCompositorInferredGpuDoneToDesiredMs snapshot)
+                  (debugMonadoHudSnapshotAvgTargetMarginMs snapshot)
                   (debugMonadoHudSnapshotAvgPresentMarginMs snapshot)
-                  (debugMonadoHudSnapshotWorstCompositorInferredGpuDoneToDesiredWindowMs snapshot)
+                  (debugMonadoHudSnapshotWorstTargetMarginWindowMs snapshot)
                   (debugMonadoHudSnapshotWorstPresentMarginWindowMs snapshot)
-                  (debugMonadoHudSnapshotWorstCompositorInferredGpuDoneToDesiredSessionMs snapshot)
+                  (debugMonadoHudSnapshotWorstTargetMarginSessionMs snapshot)
                   (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
-                  (maybe False (<= 0.5) latestMarginForWarn)
+                  (maybe False (<= 0.5) latestMarginActual)
               , timingRow
                   "total (without sleep/margins)"
                   unknown
