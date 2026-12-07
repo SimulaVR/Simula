@@ -21,7 +21,7 @@
     };
     i3status-fork.url = "git+https://github.com/SimulaVR/i3status?rev=f734c9fe2580b6a23bcb1d1081376ae7897bdbf2";
     godot-openxr = {
-      url = "git+https://github.com/SimulaVR/godot-openxr?rev=a093a061615ed3e702e11c834994144486166733&submodules=1";
+      url = "git+https://github.com/SimulaVR/godot-openxr?rev=cb0aef12cbf8718c6fb05333758d67fe93422b02&submodules=1";
       flake = false;
     };
     flake-parts = {

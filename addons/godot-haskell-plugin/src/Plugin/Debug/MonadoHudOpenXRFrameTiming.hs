@@ -41,6 +41,12 @@ foreign import ccall "dynamic"
 foreign import ccall "dynamic"
   mkReadSubmissionSamples :: FunPtr ReadFrameSubmissionSamples -> ReadFrameSubmissionSamples
 
+foreign import ccall "dynamic"
+  mkReadFrameIntervalSamples :: FunPtr ReadFrameIntervalSamples -> ReadFrameIntervalSamples
+
+openXRReadFrameIntervalSymbol :: String
+openXRReadFrameIntervalSymbol = "simula_openxr_debug_monado_hud_read_frame_interval_samples_v1"
+
 openXRReadSubmissionSymbol :: String
 openXRReadSubmissionSymbol = "simula_openxr_debug_monado_hud_read_frame_submission_samples_v1"
 
@@ -94,6 +100,11 @@ drainDebugMonadoHudOpenXRFrameTiming = do
             Just readSamples -> allocaArray debugMonadoHudMaxTimingSamples $ \ptr -> do
               count <- readSamples ptr (fromIntegral debugMonadoHudMaxTimingSamples)
               peekArray (fromIntegral count) ptr
+          frameIntervals <- case openXRFrameTimingReadFrameIntervalSamples fns of
+            Nothing -> return []
+            Just readSamples -> allocaArray debugMonadoHudMaxTimingSamples $ \ptr -> do
+              count <- readSamples ptr (fromIntegral debugMonadoHudMaxTimingSamples)
+              map realToFrac <$> peekArray (fromIntegral count) ptr
           submissionSamples <- case openXRFrameTimingReadSubmissionSamples fns of
             Nothing -> return []
             Just readSamples -> allocaArray debugMonadoHudMaxTimingSamples $ \ptr -> do
@@ -104,7 +115,8 @@ drainDebugMonadoHudOpenXRFrameTiming = do
             samples <- peekArray (fromIntegral count) samplePtr
             return $ (emptyOpenXRFrameTimingDrain True True (fmap cOpenXRFrameTimingToHaskell samples))
               { openXRFrameTimingDrainFramePreparationSamples = framePreparationSamples
-              , openXRFrameTimingDrainSubmissionSamples = submissionSamples }
+              , openXRFrameTimingDrainSubmissionSamples = submissionSamples
+              , openXRFrameTimingDrainFrameIntervalsMs = frameIntervals }
 
 emptyOpenXRFrameTimingDrain :: Bool -> Bool -> [OpenXRFrameTimingSample] -> OpenXRFrameTimingDrain
 emptyOpenXRFrameTimingDrain active fnsFound samples =
@@ -115,6 +127,7 @@ emptyOpenXRFrameTimingDrain active fnsFound samples =
     , openXRFrameTimingDrainSamples = samples
     , openXRFrameTimingDrainFramePreparationSamples = []
     , openXRFrameTimingDrainSubmissionSamples = []
+    , openXRFrameTimingDrainFrameIntervalsMs = []
     }
 
 sendOpenXRFrameTimingActiveFlag :: Bool -> IO ()
@@ -146,7 +159,8 @@ lookupOpenXRFrameTimingFnsInDefault =
       readSamplesPtr <- c_simula_dlsym_rtld_default cReadSamplesSymbol
       framePreparationPtr <- withCString openXRReadFramePreparationSymbol c_simula_dlsym_rtld_default
       submissionPtr <- withCString openXRReadSubmissionSymbol c_simula_dlsym_rtld_default
-      return $ openXRFrameTimingFnsFromPtrs setActivePtr readSamplesPtr framePreparationPtr submissionPtr
+      intervalPtr <- withCString openXRReadFrameIntervalSymbol c_simula_dlsym_rtld_default
+      return $ openXRFrameTimingFnsFromPtrs setActivePtr readSamplesPtr framePreparationPtr submissionPtr intervalPtr
 
 lookupOpenXRFrameTimingFnsInKnownLibraries :: IO (Maybe OpenXRFrameTimingFns)
 lookupOpenXRFrameTimingFnsInKnownLibraries = do
@@ -205,10 +219,11 @@ lookupOpenXRFrameTimingFnsInLibrary libraryPath =
         readSamplesPtr <- c_simula_dlsym_library cLibraryPath cReadSamplesSymbol
         framePreparationPtr <- withCString openXRReadFramePreparationSymbol (c_simula_dlsym_library cLibraryPath)
         submissionPtr <- withCString openXRReadSubmissionSymbol (c_simula_dlsym_library cLibraryPath)
-        return $ openXRFrameTimingFnsFromPtrs setActivePtr readSamplesPtr framePreparationPtr submissionPtr
+        intervalPtr <- withCString openXRReadFrameIntervalSymbol (c_simula_dlsym_library cLibraryPath)
+        return $ openXRFrameTimingFnsFromPtrs setActivePtr readSamplesPtr framePreparationPtr submissionPtr intervalPtr
 
-openXRFrameTimingFnsFromPtrs :: Ptr () -> Ptr () -> Ptr () -> Ptr () -> Maybe OpenXRFrameTimingFns
-openXRFrameTimingFnsFromPtrs setActivePtr readSamplesPtr framePreparationPtr submissionPtr =
+openXRFrameTimingFnsFromPtrs :: Ptr () -> Ptr () -> Ptr () -> Ptr () -> Ptr () -> Maybe OpenXRFrameTimingFns
+openXRFrameTimingFnsFromPtrs setActivePtr readSamplesPtr framePreparationPtr submissionPtr intervalPtr =
   if setActivePtr == nullPtr || readSamplesPtr == nullPtr
     then Nothing
     else
@@ -216,6 +231,8 @@ openXRFrameTimingFnsFromPtrs setActivePtr readSamplesPtr framePreparationPtr sub
         OpenXRFrameTimingFns
           { openXRFrameTimingSetActive = mkSimulaOpenXRDebugMonadoHudSetActive (castPtrToFunPtr setActivePtr)
           , openXRFrameTimingReadSamples = mkSimulaOpenXRDebugMonadoHudReadSamples (castPtrToFunPtr readSamplesPtr)
+          , openXRFrameTimingReadFrameIntervalSamples =
+              if intervalPtr == nullPtr then Nothing else Just (mkReadFrameIntervalSamples (castPtrToFunPtr intervalPtr))
           , openXRFrameTimingReadSubmissionSamples =
               if submissionPtr == nullPtr then Nothing else Just (mkReadSubmissionSamples (castPtrToFunPtr submissionPtr))
           , openXRFrameTimingReadFramePreparationSamples =

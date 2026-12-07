@@ -19,7 +19,7 @@ debugMonadoHudEnabled =
   debugHudModeActive DebugHudMonado
 
 debugMonadoHudHeight :: Int
-debugMonadoHudHeight = 524
+debugMonadoHudHeight = 542
 
 debugMonadoHudLineHeightPixels :: Int
 debugMonadoHudLineHeightPixels = 18
@@ -151,6 +151,8 @@ instance Storable FramePreparationSample where
   poke ptr sample = do
     pokeByteOff ptr 0 (maybe (-1) realToFrac (framePreparationMs sample) :: CDouble)
 
+type ReadFrameIntervalSamples = Ptr CDouble -> CUInt -> IO CUInt
+
 type CFunctionTypeReadFramePreparationSamples = Ptr FramePreparationSample -> CUInt -> IO CUInt
 
 data OpenXRFrameTimingSample = OpenXRFrameTimingSample
@@ -171,6 +173,7 @@ data OpenXRFrameTimingDrain = OpenXRFrameTimingDrain
   , openXRFrameTimingDrainSampleCount  :: Int
   -- Frame timing samples drained from godot-openxr.
   , openXRFrameTimingDrainSamples      :: [OpenXRFrameTimingSample]
+  , openXRFrameTimingDrainFrameIntervalsMs :: [Double]
   , openXRFrameTimingDrainFramePreparationSamples :: [FramePreparationSample]
   , openXRFrameTimingDrainSubmissionSamples :: [FrameSubmissionSample]
   }
@@ -229,6 +232,7 @@ type CFunctionTypeSimulaOpenXRDebugMonadoHudReadSamples = Ptr COpenXRFrameTiming
 data OpenXRFrameTimingFns = OpenXRFrameTimingFns
   { openXRFrameTimingSetActive   :: CFunctionTypeSimulaOpenXRDebugMonadoHudSetActive
   , openXRFrameTimingReadSamples :: CFunctionTypeSimulaOpenXRDebugMonadoHudReadSamples
+  , openXRFrameTimingReadFrameIntervalSamples :: Maybe ReadFrameIntervalSamples
   , openXRFrameTimingReadFramePreparationSamples :: Maybe CFunctionTypeReadFramePreparationSamples
   , openXRFrameTimingReadSubmissionSamples :: Maybe ReadFrameSubmissionSamples
   }
@@ -293,6 +297,8 @@ data MonadoHudState = MonadoHudState
   , monadoHudStateAppTimingSamples        :: Seq (MonadoTimed MonadoAppTiming)
   , monadoHudStateCompositorTimingSamples :: Seq (MonadoTimed MonadoCompositorTiming)
   , monadoHudStatePresentation :: PresentationState
+  , monadoHudStateFrameIntervalsMs :: Seq (MonadoTimed Double)
+  , monadoHudStateWorstFrameIntervalSessionMs :: Maybe Double
   , monadoHudStateFramePreparationSamples :: Seq (MonadoTimed FramePreparationSample)
   , monadoHudStateWorstFramePreparationSession :: FramePreparationSample
   , monadoHudStateOpenXRFrameTimingSamples :: Seq (MonadoTimed OpenXRFrameTimingSample)
@@ -352,6 +358,7 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   , debugMonadoHudSnapshotWorstDisplayMissWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissSessionMs :: Maybe Double
   , debugMonadoHudSnapshotPresentation :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
+  , debugMonadoHudSnapshotFrameInterval :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotLatestFramePreparation :: FramePreparationSample
   , debugMonadoHudSnapshotAvgFramePreparation :: FramePreparationSample
   , debugMonadoHudSnapshotWorstFramePreparationWindow :: FramePreparationSample
@@ -452,6 +459,8 @@ emptyMonadoHudState =
     , monadoHudStateAppTimingSamples = Seq.empty
     , monadoHudStateCompositorTimingSamples = Seq.empty
     , monadoHudStatePresentation = emptyPresentationState
+    , monadoHudStateFrameIntervalsMs = Seq.empty
+    , monadoHudStateWorstFrameIntervalSessionMs = Nothing
     , monadoHudStateFramePreparationSamples = Seq.empty
     , monadoHudStateWorstFramePreparationSession = emptyFramePreparationSample
     , monadoHudStateOpenXRFrameTimingSamples = Seq.empty

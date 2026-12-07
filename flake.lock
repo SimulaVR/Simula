@@ -197,17 +197,17 @@
     "godot-openxr": {
       "flake": false,
       "locked": {
-        "lastModified": 1796665396,
-        "narHash": "sha256-X6YNPR49ags+g2ttdEy+kl7GMTqc+Us+v4DdIJNGW2U=",
+        "lastModified": 1796670648,
+        "narHash": "sha256-raqYyk1sF2Hy48+8T99ldfL3qqK8pNYjtX+bQ7Tmc04=",
         "ref": "refs/heads/master",
-        "rev": "a093a061615ed3e702e11c834994144486166733",
-        "revCount": 14,
+        "rev": "cb0aef12cbf8718c6fb05333758d67fe93422b02",
+        "revCount": 15,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/godot-openxr"
       },
       "original": {
-        "rev": "a093a061615ed3e702e11c834994144486166733",
+        "rev": "cb0aef12cbf8718c6fb05333758d67fe93422b02",
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/godot-openxr"

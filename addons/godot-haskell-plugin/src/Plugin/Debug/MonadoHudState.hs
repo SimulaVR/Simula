@@ -136,6 +136,9 @@ trimMonadoHudState now state =
     , monadoHudStateCompositorTimingSamples =
         trimSeqToLast debugMonadoHudMaxTimingSamples $
           Seq.dropWhileL (\sample -> diffUTCTime now (monadoTimedAt sample) > debugMonadoHudWindowInSeconds) (monadoHudStateCompositorTimingSamples state)
+    , monadoHudStateFrameIntervalsMs =
+        trimSeqToLast debugMonadoHudMaxTimingSamples $
+          Seq.dropWhileL (\sample -> diffUTCTime now (monadoTimedAt sample) > debugMonadoHudWindowInSeconds) (monadoHudStateFrameIntervalsMs state)
     , monadoHudStateFramePreparationSamples =
         trimSeqToLast debugMonadoHudMaxTimingSamples $
           Seq.dropWhileL (\sample -> diffUTCTime now (monadoTimedAt sample) > debugMonadoHudWindowInSeconds) (monadoHudStateFramePreparationSamples state)
@@ -343,6 +346,8 @@ clearMonadoHudOpenXRFrameTimingState :: MonadoHudState -> MonadoHudState
 clearMonadoHudOpenXRFrameTimingState state =
   state
     { monadoHudStatePresentation = emptyPresentationState
+    , monadoHudStateFrameIntervalsMs = Seq.empty
+    , monadoHudStateWorstFrameIntervalSessionMs = Nothing
     , monadoHudStateFramePreparationSamples = Seq.empty
     , monadoHudStateWorstFramePreparationSession = emptyFramePreparationSample
     , monadoHudStateOpenXRFrameTimingSamples = Seq.empty
@@ -391,3 +396,15 @@ recordMonadoHudFramePreparationSamples now samples state =
         , monadoHudStateWorstFramePreparationSession = FramePreparationSample
             (updateSessionMax (framePreparationMs previous) (framePreparationMs sample))
         }
+
+-- These intervals include waiting and frames without an XR submission.
+recordMonadoHudFrameIntervals :: UTCTime -> [Double] -> MonadoHudState -> MonadoHudState
+recordMonadoHudFrameIntervals now samples state =
+  trimMonadoHudState now $ List.foldl' record state samples
+  where
+    record current ms
+      | ms <= 0 || isNaN ms || isInfinite ms = current
+      | otherwise = current
+          { monadoHudStateFrameIntervalsMs = monadoHudStateFrameIntervalsMs current |> MonadoTimed now ms
+          , monadoHudStateWorstFrameIntervalSessionMs = updateSessionMax (monadoHudStateWorstFrameIntervalSessionMs current) (Just ms)
+          }

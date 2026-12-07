@@ -24,6 +24,8 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotWorstDisplayMissWindowMs = maxMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissSessionMs = monadoHudStateWorstDisplayMissSessionMs state
     , debugMonadoHudSnapshotPresentation = presentationStatistics (monadoHudStatePresentation trimmed)
+    , debugMonadoHudSnapshotFrameInterval =
+        (lastMaybe frameIntervals, average frameIntervals, maxMaybe frameIntervals, monadoHudStateWorstFrameIntervalSessionMs state)
     , debugMonadoHudSnapshotLatestFramePreparation = maybe emptyFramePreparationSample monadoTimedValue (lastMaybe framePreparationSamples)
     , debugMonadoHudSnapshotAvgFramePreparation = aggregateFramePreparation average
     , debugMonadoHudSnapshotWorstFramePreparationWindow = aggregateFramePreparation maxMaybe
@@ -118,6 +120,7 @@ buildDebugMonadoHudSnapshot now path state =
     appSamples = Foldable.toList (monadoHudStateAppTimingSamples trimmed)
     compositorSamples = Foldable.toList (monadoHudStateCompositorTimingSamples trimmed)
     compositorEstimateValues = mapMaybe (monadoCompositorEstimateMs . monadoTimedValue) compositorSamples
+    frameIntervals = map monadoTimedValue $ Foldable.toList (monadoHudStateFrameIntervalsMs trimmed)
     framePreparationSamples = Foldable.toList (monadoHudStateFramePreparationSamples trimmed)
     aggregateFramePreparation aggregate = FramePreparationSample
       (aggregate $ mapMaybe (framePreparationMs . monadoTimedValue) framePreparationSamples)

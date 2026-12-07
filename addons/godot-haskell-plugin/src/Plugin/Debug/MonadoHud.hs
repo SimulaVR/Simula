@@ -102,6 +102,7 @@ refreshDebugMonadoHudState now path = do
   openXRDrain <- drainDebugMonadoHudOpenXRFrameTiming
   let openXRFrameTimingSamples = openXRFrameTimingDrainSamples openXRDrain
   atomically $ modifyTVar' debugMonadoHudStateVar $
+    recordMonadoHudFrameIntervals now (openXRFrameTimingDrainFrameIntervalsMs openXRDrain) .
     recordMonadoHudFramePreparationSamples now (openXRFrameTimingDrainFramePreparationSamples openXRDrain)
   atomically $ modifyTVar' debugMonadoHudStateVar $ \state -> state
     { monadoHudStatePresentation = resolvePresentations debugMonadoHudWindowInSeconds debugMonadoHudMaxTimingSamples now
@@ -166,6 +167,10 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     , "updated: " ++ show (debugMonadoHudSnapshotUpdatedAt snapshot)
     , "log: " ++ debugMonadoHudSnapshotLogPath snapshot
     , "window_s: " ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
+    , "latest_frame_start_to_frame_start_ms: " ++ formatMaybeMs intervalLatest
+    , "avg_frame_start_to_frame_start_ms: " ++ formatMaybeMs intervalAvg
+    , "worst_window_frame_start_to_frame_start_ms: " ++ formatMaybeMs intervalWorstWindow
+    , "worst_session_frame_start_to_frame_start_ms: " ++ formatMaybeMs intervalWorstSession
     , "headset_refresh_rate_hz: " ++ maybe "n/a" formatMsValue (debugMonadoHudSnapshotHeadsetRefreshRateHz snapshot)
     , "headset_refresh_interval_ms: " ++ maybe "n/a" (formatMsValue . (1000 /)) (debugMonadoHudSnapshotHeadsetRefreshRateHz snapshot)
     , "compositor_probably_missed_frame_warnings: " ++ show (debugMonadoHudSnapshotDisplayMissCount snapshot)
@@ -290,6 +295,7 @@ formatDebugMonadoHudLiveSnapshot snapshot =
       ++ formatLatestCompositorLines snapshot
       ++ formatErrors snapshot
   where
+    (intervalLatest, intervalAvg, intervalWorstWindow, intervalWorstSession) = debugMonadoHudSnapshotFrameInterval snapshot
     latestAppTiming = debugMonadoHudSnapshotLatestAppTiming snapshot
     latestCompositorTiming = debugMonadoHudSnapshotLatestCompositorTiming snapshot
     latestEstimatedAppSubmit = do
@@ -553,6 +559,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
               (field $ debugMonadoHudSnapshotWorstFramePreparationWindow snapshot)
               (field $ debugMonadoHudSnapshotWorstFramePreparationSession snapshot)
               False
+        let (intervalLatest, intervalAvg, intervalWorstWindow, intervalWorstSession) = debugMonadoHudSnapshotFrameInterval snapshot
         let (presentationLatest, presentationAvg, presentationWorstWindow, presentationWorstSessionMs) = debugMonadoHudSnapshotPresentation snapshot
         let rows =
               [ eventRow
@@ -692,13 +699,15 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   { monadoHudRowLatest = plainMonadoHudCell MonadoHudToneNeutral (formatMonadoHudRefreshRate snapshot)
                   , monadoHudRowAverage = []
                   , monadoHudRowWorstWindow = [], monadoHudRowWorstSession = [] }
+              , actualOnlyTimingRow "Frame start -> frame start"
+                  intervalLatest intervalAvg intervalWorstWindow intervalWorstSession False
               , framePreparationRow
                   "Simula frame preperation (pre-openxr -> GPU hand-off)"
                   framePreparationMs
               , actualOnlyTimingRow "Frame start -> presentation"
                   presentationLatest presentationAvg presentationWorstWindow presentationWorstSessionMs False
               ]
-        let highLevelStatsStart = List.length rows - 4
+        let highLevelStatsStart = List.length rows - 5
         let sectionGapAt rowIndex =
               (if rowIndex >= 3 then lineStep * 2 else 0)
               + (if rowIndex >= highLevelStatsStart then lineStep else 0)
