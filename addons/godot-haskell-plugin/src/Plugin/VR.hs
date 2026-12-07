@@ -4,11 +4,14 @@ module Plugin.VR
   , openHMD
   , openXR
   , initVR
+  , readOpenXRRefreshRateHz
   ) where
 
 import           Plugin.Imports
 import           Plugin.Types
 
+import           Control.Exception.Safe (SomeException, bracket, try)
+import qualified Godot.Gdnative.Internal.Api as Api
 import qualified Godot.Methods as G
 
 
@@ -50,6 +53,47 @@ openXR :: IO GodotARVRInterface
 openXR = do
   debugPutStrLn "Plugin.VR.openXR"
   findInterface OpenXR
+
+-- | Runtime-reported headset rate, not the application's predicted frame period.
+-- Called on the Godot thread, at the HUD's snapshot rate. Temporary native
+-- objects and variants are released before returning; no session handle is cached.
+readOpenXRRefreshRateHz :: IO (Maybe Double)
+readOpenXRRefreshRateHz = do
+  result <- try query :: IO (Either SomeException (Maybe Double))
+  return $ either (const Nothing) id result
+ where
+  query = do
+    server <- getSingleton GodotARVRServer "ARVRServer"
+    bracket (toLowLevel (pack "OpenXR")) Api.godot_string_destroy $ \name ->
+      withGodotRef (G.find_interface server name) $ \interface ->
+        case validateObject interface of
+          Nothing -> return Nothing
+          Just _ -> do
+            initialized <- G.is_initialized interface
+            if initialized then withConfig queryConfig else return Nothing
+
+  withConfig action = do
+    loader <- getSingleton Godot_ResourceLoader "ResourceLoader"
+    bracket (toLowLevel (pack "res://addons/godot-openxr/config/OpenXRConfig.gdns")) Api.godot_string_destroy $ \path ->
+      bracket (toLowLevel (pack "NativeScript")) Api.godot_string_destroy $ \kind -> do
+        exists <- G.exists loader path kind
+        if not exists then return Nothing else
+          withGodotRef (G.load loader path kind False) $ \script ->
+            case validateObject script of
+              Nothing -> return Nothing
+              Just _ ->
+                bracket (G.new (GodotNativeScript (safeCast script)) [])
+                  (Api.godot_object_destroy . safeCast) action
+
+  queryConfig object =
+    case validateObject object of
+      Nothing -> return Nothing
+      Just _ ->
+        bracket (toLowLevel (pack "get_refresh_rate")) Api.godot_string_destroy $ \method ->
+          bracket (G.call object method []) Api.godot_variant_destroy $ \value -> do
+            rate <- realToFrac <$> Api.godot_variant_as_real value
+            return $ if rate > 0 && not (isNaN rate || isInfinite rate)
+              then Just rate else Nothing
 
 -- | Initialize the ARVRInterface and return the success/failure
 initVR :: GodotNode -> GodotARVRInterface -> IO VRInitResult

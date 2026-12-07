@@ -31,6 +31,7 @@ import Plugin.Debug.MonadoHudPresentation
 import Plugin.Debug.MonadoHudTypes
 import Plugin.Imports
 import Plugin.Types
+import Plugin.VR (readOpenXRRefreshRateHz)
 
 data MonadoHudCellTone
   = MonadoHudToneNeutral
@@ -71,7 +72,9 @@ getDebugMonadoHudSnapshot = do
     _ -> do
       refreshDebugMonadoHudState now path
       state <- readTVarIO debugMonadoHudStateVar
-      let snapshot = buildDebugMonadoHudSnapshot now path state
+      refreshRate <- readOpenXRRefreshRateHz
+      let snapshot = (buildDebugMonadoHudSnapshot now path state)
+            { debugMonadoHudSnapshotHeadsetRefreshRateHz = refreshRate }
       atomically $ writeTVar debugMonadoHudSnapshotCacheVar (Just (now, snapshot))
       queueDebugMonadoHudOutput snapshot
       return snapshot
@@ -163,6 +166,8 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     , "updated: " ++ show (debugMonadoHudSnapshotUpdatedAt snapshot)
     , "log: " ++ debugMonadoHudSnapshotLogPath snapshot
     , "window_s: " ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
+    , "headset_refresh_rate_hz: " ++ maybe "n/a" formatMsValue (debugMonadoHudSnapshotHeadsetRefreshRateHz snapshot)
+    , "headset_refresh_interval_ms: " ++ maybe "n/a" (formatMsValue . (1000 /)) (debugMonadoHudSnapshotHeadsetRefreshRateHz snapshot)
     , "compositor_probably_missed_frame_warnings: " ++ show (debugMonadoHudSnapshotDisplayMissCount snapshot)
     , "stale_late_frames_dropped: " ++ show (debugMonadoHudSnapshotOldFrameDropCount snapshot)
     , "frames_missed: " ++ show (debugMonadoHudSnapshotPacingMissCount snapshot)
@@ -680,8 +685,12 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   (debugMonadoHudSnapshotWorstTargetMarginSessionMs snapshot)
                   (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
                   (maybe False (<= 0.5) latestMarginActual)
-              , (actualOnlyTimingRow "totals" Nothing Nothing Nothing Nothing False)
+              , (actualOnlyTimingRow "HIGH-LEVEL TIMING STATS" Nothing Nothing Nothing Nothing False)
                   { monadoHudRowLatest = [], monadoHudRowAverage = []
+                  , monadoHudRowWorstWindow = [], monadoHudRowWorstSession = [] }
+              , (actualOnlyTimingRow "Headset refresh rate" Nothing Nothing Nothing Nothing False)
+                  { monadoHudRowLatest = plainMonadoHudCell MonadoHudToneNeutral (formatMonadoHudRefreshRate snapshot)
+                  , monadoHudRowAverage = []
                   , monadoHudRowWorstWindow = [], monadoHudRowWorstSession = [] }
               , framePreparationRow
                   "Simula frame preperation (pre-openxr -> GPU hand-off)"
@@ -689,10 +698,10 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
               , actualOnlyTimingRow "Frame start -> presentation"
                   presentationLatest presentationAvg presentationWorstWindow presentationWorstSessionMs False
               ]
-        let totalsStart = List.length rows - 3
+        let highLevelStatsStart = List.length rows - 4
         let sectionGapAt rowIndex =
               (if rowIndex >= 3 then lineStep * 2 else 0)
-              + (if rowIndex >= totalsStart then lineStep else 0)
+              + (if rowIndex >= highLevelStatsStart then lineStep else 0)
         forM_ (take rowsAvailable $ zip [0 :: Int ..] rows) $ \(rowIndex, row) -> do
           let sectionGap = sectionGapAt rowIndex
           let baseline = firstBaseline + lineStep * fromIntegral rowIndex + sectionGap
@@ -834,6 +843,12 @@ formatMonadoHudHeader snapshot =
   "window="
     ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
     ++ "s"
+
+formatMonadoHudRefreshRate :: DebugMonadoHudSnapshot -> String
+formatMonadoHudRefreshRate snapshot =
+  case debugMonadoHudSnapshotHeadsetRefreshRateHz snapshot of
+    Nothing -> "?"
+    Just rate -> formatMsValue rate ++ " Hz (" ++ formatMsValue (1000 / rate) ++ " ms)"
 
 formatMaybeMs :: Maybe Double -> String
 formatMaybeMs Nothing = "n/a"

@@ -19,7 +19,7 @@ debugMonadoHudEnabled =
   debugHudModeActive DebugHudMonado
 
 debugMonadoHudHeight :: Int
-debugMonadoHudHeight = 506
+debugMonadoHudHeight = 524
 
 debugMonadoHudLineHeightPixels :: Int
 debugMonadoHudLineHeightPixels = 18
@@ -343,6 +343,7 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   { debugMonadoHudSnapshotUpdatedAt              :: UTCTime
   , debugMonadoHudSnapshotLogPath                :: FilePath
   , debugMonadoHudSnapshotWindowSeconds          :: Double
+  , debugMonadoHudSnapshotHeadsetRefreshRateHz   :: Maybe Double
   , debugMonadoHudSnapshotDisplayMissCount       :: Int
   , debugMonadoHudSnapshotOldFrameDropCount      :: Int
   , debugMonadoHudSnapshotPacingMissCount        :: Int

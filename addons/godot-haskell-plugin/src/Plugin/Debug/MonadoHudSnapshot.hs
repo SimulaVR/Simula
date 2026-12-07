@@ -15,6 +15,7 @@ buildDebugMonadoHudSnapshot now path state =
     { debugMonadoHudSnapshotUpdatedAt = now
     , debugMonadoHudSnapshotLogPath = path
     , debugMonadoHudSnapshotWindowSeconds = debugMonadoHudWindowSeconds
+    , debugMonadoHudSnapshotHeadsetRefreshRateHz = Nothing
     , debugMonadoHudSnapshotDisplayMissCount = countKind MonadoHudDisplayMiss
     , debugMonadoHudSnapshotOldFrameDropCount = countKind MonadoHudOldFrameDrop
     , debugMonadoHudSnapshotPacingMissCount = countKind MonadoHudPacingMiss
