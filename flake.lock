@@ -197,17 +197,17 @@
     "godot-openxr": {
       "flake": false,
       "locked": {
-        "lastModified": 1796662958,
-        "narHash": "sha256-yiGhzC3rJ7+Qp4s08htBX1LhEr0s0ilTVcqkT/XiNGQ=",
+        "lastModified": 1796665396,
+        "narHash": "sha256-X6YNPR49ags+g2ttdEy+kl7GMTqc+Us+v4DdIJNGW2U=",
         "ref": "refs/heads/master",
-        "rev": "e0552f0cae440e938a41dc73b08a6ba04e9d5b82",
-        "revCount": 13,
+        "rev": "a093a061615ed3e702e11c834994144486166733",
+        "revCount": 14,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/godot-openxr"
       },
       "original": {
-        "rev": "e0552f0cae440e938a41dc73b08a6ba04e9d5b82",
+        "rev": "a093a061615ed3e702e11c834994144486166733",
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/godot-openxr"
@@ -259,17 +259,17 @@
         "treefmt-nix": "treefmt-nix_4"
       },
       "locked": {
-        "lastModified": 1796586642,
-        "narHash": "sha256-fxAULlzDA4dTWNvyOY5bkwH7J1TSgMbgRfN1bk/nPMM=",
+        "lastModified": 1796666047,
+        "narHash": "sha256-aw++p7IN7fgKIbj3I5DEfHuPUEgIEdxF/CG/Mh/oc6c=",
         "ref": "refs/heads/xr50",
-        "rev": "072be86621e0ef530453a0ff5a67f57066f493e4",
-        "revCount": 7225,
+        "rev": "05f5d11c99990ef38407d543e282c90cc24b0d66",
+        "revCount": 7226,
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/monado-xv"
       },
       "original": {
-        "rev": "072be86621e0ef530453a0ff5a67f57066f493e4",
+        "rev": "05f5d11c99990ef38407d543e282c90cc24b0d66",
         "submodules": true,
         "type": "git",
         "url": "https://github.com/SimulaVR/monado-xv"

@@ -6,6 +6,7 @@ import Data.Maybe
 import Data.Time.Clock
 
 import Plugin.Debug.MonadoHudState (trimMonadoHudState)
+import Plugin.Debug.MonadoHudPresentation
 import Plugin.Debug.MonadoHudTypes
 
 buildDebugMonadoHudSnapshot :: UTCTime -> FilePath -> MonadoHudState -> DebugMonadoHudSnapshot
@@ -21,6 +22,7 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotLatestDisplayMissMs = lastMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissWindowMs = maxMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissSessionMs = monadoHudStateWorstDisplayMissSessionMs state
+    , debugMonadoHudSnapshotPresentation = presentationStatistics (monadoHudStatePresentation trimmed)
     , debugMonadoHudSnapshotLatestFramePreparation = maybe emptyFramePreparationSample monadoTimedValue (lastMaybe framePreparationSamples)
     , debugMonadoHudSnapshotAvgFramePreparation = aggregateFramePreparation average
     , debugMonadoHudSnapshotWorstFramePreparationWindow = aggregateFramePreparation maxMaybe

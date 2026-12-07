@@ -14,14 +14,14 @@
       url = "git+https://github.com/SimulaVR/godot-haskell?rev=2ca4d94b819cce18f68f7013cac482b3f083fbe8&submodules=1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    monado.url = "git+https://github.com/SimulaVR/monado-xv?rev=072be86621e0ef530453a0ff5a67f57066f493e4&submodules=1";
+    monado.url = "git+https://github.com/SimulaVR/monado-xv?rev=05f5d11c99990ef38407d543e282c90cc24b0d66&submodules=1";
     environments = {
       url = "git+https://github.com/SimulaVR/environments?rev=91bb3777d558e809be12bcc94f6c984487994765";
       flake = false;
     };
     i3status-fork.url = "git+https://github.com/SimulaVR/i3status?rev=f734c9fe2580b6a23bcb1d1081376ae7897bdbf2";
     godot-openxr = {
-      url = "git+https://github.com/SimulaVR/godot-openxr?rev=e0552f0cae440e938a41dc73b08a6ba04e9d5b82&submodules=1";
+      url = "git+https://github.com/SimulaVR/godot-openxr?rev=a093a061615ed3e702e11c834994144486166733&submodules=1";
       flake = false;
     };
     flake-parts = {

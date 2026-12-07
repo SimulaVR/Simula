@@ -15,6 +15,7 @@ import System.FilePath ((</>))
 import System.IO.Unsafe
 
 import Plugin.Debug.MonadoHudLog (MonadoLogCursor)
+import Plugin.Debug.MonadoHudPresentation
 import Plugin.Debug.MonadoHudParse
 import Plugin.Debug.MonadoHudGC (setDebugMonadoHudGhcGCFrameTimingActive)
 import Plugin.Debug.MonadoHudOpenXRFrameTiming (setOpenXRFrameTimingBridgeActive)
@@ -125,7 +126,8 @@ recordMonadoHudError err state =
 trimMonadoHudState :: UTCTime -> MonadoHudState -> MonadoHudState
 trimMonadoHudState now state =
   state
-    { monadoHudStateFrameSkipEvents =
+    { monadoHudStatePresentation = trimPresentationState debugMonadoHudWindowInSeconds debugMonadoHudMaxTimingSamples now (monadoHudStatePresentation state)
+    , monadoHudStateFrameSkipEvents =
         trimSeqToLast debugMonadoHudMaxEvents $
           Seq.dropWhileL (\event -> diffUTCTime now (monadoHudFrameSkipEventTime event) > debugMonadoHudWindowInSeconds) (monadoHudStateFrameSkipEvents state)
     , monadoHudStateAppTimingSamples =
@@ -153,7 +155,8 @@ consumeMonadoHudLine :: UTCTime -> MonadoHudState -> String -> MonadoHudState
 consumeMonadoHudLine now state line =
   updateMonadoCompositorTiming now line $
     updateMonadoAppTiming now line $
-      addMonadoEventFromLine now line state
+      addMonadoEventFromLine now line $ state
+        { monadoHudStatePresentation = recordPresentationLine now line (monadoHudStatePresentation state) }
 
 addMonadoEventFromLine :: UTCTime -> String -> MonadoHudState -> MonadoHudState
 addMonadoEventFromLine now line state
@@ -339,7 +342,8 @@ recordMonadoHudSamplerStatus gcStatsEnabled openXRDrainCount gcDrainCount state 
 clearMonadoHudOpenXRFrameTimingState :: MonadoHudState -> MonadoHudState
 clearMonadoHudOpenXRFrameTimingState state =
   state
-    { monadoHudStateFramePreparationSamples = Seq.empty
+    { monadoHudStatePresentation = emptyPresentationState
+    , monadoHudStateFramePreparationSamples = Seq.empty
     , monadoHudStateWorstFramePreparationSession = emptyFramePreparationSample
     , monadoHudStateOpenXRFrameTimingSamples = Seq.empty
     , monadoHudStateGhcGCFrameTimingSamples = Seq.empty

@@ -11,6 +11,7 @@ import System.IO.Unsafe
 import Text.Read (readMaybe)
 
 import Plugin.Debug.MonadoHudLog (MonadoLogCursor)
+import Plugin.Debug.MonadoHudPresentation
 import Plugin.Debug.HudTypes
 
 debugMonadoHudEnabled :: IO Bool
@@ -18,7 +19,7 @@ debugMonadoHudEnabled =
   debugHudModeActive DebugHudMonado
 
 debugMonadoHudHeight :: Int
-debugMonadoHudHeight = 488
+debugMonadoHudHeight = 506
 
 debugMonadoHudLineHeightPixels :: Int
 debugMonadoHudLineHeightPixels = 18
@@ -171,6 +172,7 @@ data OpenXRFrameTimingDrain = OpenXRFrameTimingDrain
   -- Frame timing samples drained from godot-openxr.
   , openXRFrameTimingDrainSamples      :: [OpenXRFrameTimingSample]
   , openXRFrameTimingDrainFramePreparationSamples :: [FramePreparationSample]
+  , openXRFrameTimingDrainSubmissionSamples :: [FrameSubmissionSample]
   }
   deriving (Show)
 
@@ -228,6 +230,7 @@ data OpenXRFrameTimingFns = OpenXRFrameTimingFns
   { openXRFrameTimingSetActive   :: CFunctionTypeSimulaOpenXRDebugMonadoHudSetActive
   , openXRFrameTimingReadSamples :: CFunctionTypeSimulaOpenXRDebugMonadoHudReadSamples
   , openXRFrameTimingReadFramePreparationSamples :: Maybe CFunctionTypeReadFramePreparationSamples
+  , openXRFrameTimingReadSubmissionSamples :: Maybe ReadFrameSubmissionSamples
   }
 
 data MonadoTimed a = MonadoTimed
@@ -289,6 +292,7 @@ data MonadoHudState = MonadoHudState
   , monadoHudStateFrameSkipEvents         :: Seq MonadoHudFrameSkipEvent
   , monadoHudStateAppTimingSamples        :: Seq (MonadoTimed MonadoAppTiming)
   , monadoHudStateCompositorTimingSamples :: Seq (MonadoTimed MonadoCompositorTiming)
+  , monadoHudStatePresentation :: PresentationState
   , monadoHudStateFramePreparationSamples :: Seq (MonadoTimed FramePreparationSample)
   , monadoHudStateWorstFramePreparationSession :: FramePreparationSample
   , monadoHudStateOpenXRFrameTimingSamples :: Seq (MonadoTimed OpenXRFrameTimingSample)
@@ -346,6 +350,7 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   , debugMonadoHudSnapshotLatestDisplayMissMs    :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissSessionMs :: Maybe Double
+  , debugMonadoHudSnapshotPresentation :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotLatestFramePreparation :: FramePreparationSample
   , debugMonadoHudSnapshotAvgFramePreparation :: FramePreparationSample
   , debugMonadoHudSnapshotWorstFramePreparationWindow :: FramePreparationSample
@@ -445,6 +450,7 @@ emptyMonadoHudState =
     , monadoHudStateFrameSkipEvents = Seq.empty
     , monadoHudStateAppTimingSamples = Seq.empty
     , monadoHudStateCompositorTimingSamples = Seq.empty
+    , monadoHudStatePresentation = emptyPresentationState
     , monadoHudStateFramePreparationSamples = Seq.empty
     , monadoHudStateWorstFramePreparationSession = emptyFramePreparationSample
     , monadoHudStateOpenXRFrameTimingSamples = Seq.empty

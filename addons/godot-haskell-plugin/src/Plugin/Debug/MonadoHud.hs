@@ -27,6 +27,7 @@ import Plugin.Debug.MonadoHudSnapshot
 import Plugin.Debug.MonadoHudState
 import Plugin.Debug.MonadoHudGC
 import Plugin.Debug.MonadoHudOpenXRFrameTiming
+import Plugin.Debug.MonadoHudPresentation
 import Plugin.Debug.MonadoHudTypes
 import Plugin.Imports
 import Plugin.Types
@@ -99,6 +100,9 @@ refreshDebugMonadoHudState now path = do
   let openXRFrameTimingSamples = openXRFrameTimingDrainSamples openXRDrain
   atomically $ modifyTVar' debugMonadoHudStateVar $
     recordMonadoHudFramePreparationSamples now (openXRFrameTimingDrainFramePreparationSamples openXRDrain)
+  atomically $ modifyTVar' debugMonadoHudStateVar $ \state -> state
+    { monadoHudStatePresentation = resolvePresentations debugMonadoHudWindowInSeconds debugMonadoHudMaxTimingSamples now
+        (openXRFrameTimingDrainSubmissionSamples openXRDrain) (monadoHudStatePresentation state) }
   when (openXRFrameTimingDrainActive openXRDrain && not (openXRFrameTimingDrainFnsFound openXRDrain)) $
     atomically $
       modifyTVar' debugMonadoHudStateVar $
@@ -183,6 +187,10 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     , "worst_window_pre_xr_non_gc_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstNonGCGodotFrameStartToXrWaitFrameWindowMs snapshot)
     , "worst_session_pre_xr_non_gc_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstNonGCGodotFrameStartToXrWaitFrameSessionMs snapshot)
     , "avg_pre_xr_non_gc_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotAvgNonGCGodotFrameStartToXrWaitFrameMs snapshot)
+    , "latest_frame_start_to_presentation_ms: " ++ formatMaybeMs (let (v, _, _, _) = debugMonadoHudSnapshotPresentation snapshot in v)
+    , "avg_frame_start_to_presentation_ms: " ++ formatMaybeMs (let (_, v, _, _) = debugMonadoHudSnapshotPresentation snapshot in v)
+    , "worst_window_frame_start_to_presentation_ms: " ++ formatMaybeMs (let (_, _, v, _) = debugMonadoHudSnapshotPresentation snapshot in v)
+    , "worst_session_frame_start_to_presentation_ms: " ++ formatMaybeMs (let (_, _, _, v) = debugMonadoHudSnapshotPresentation snapshot in v)
     , "latest_frame_preparation_ms: " ++ formatMaybeMs (framePreparationMs $ debugMonadoHudSnapshotLatestFramePreparation snapshot)
     , "latest_xrWaitFrame_wait_ms: " ++ formatMaybeMs (openXRFrameTimingSampleXrWaitFrameSleepMs <$> debugMonadoHudSnapshotLatestOpenXRFrameTimingSample snapshot)
     , "worst_window_xrWaitFrame_wait_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstOpenXRXrWaitFrameSleepWindowMs snapshot)
@@ -540,6 +548,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
               (field $ debugMonadoHudSnapshotWorstFramePreparationWindow snapshot)
               (field $ debugMonadoHudSnapshotWorstFramePreparationSession snapshot)
               False
+        let (presentationLatest, presentationAvg, presentationWorstWindow, presentationWorstSessionMs) = debugMonadoHudSnapshotPresentation snapshot
         let rows =
               [ eventRow
                   "compositor probably missed frame warning"
@@ -677,8 +686,10 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
               , framePreparationRow
                   "Simula frame preperation (pre-openxr -> GPU hand-off)"
                   framePreparationMs
+              , actualOnlyTimingRow "Frame start -> presentation"
+                  presentationLatest presentationAvg presentationWorstWindow presentationWorstSessionMs False
               ]
-        let totalsStart = List.length rows - 2
+        let totalsStart = List.length rows - 3
         let sectionGapAt rowIndex =
               (if rowIndex >= 3 then lineStep * 2 else 0)
               + (if rowIndex >= totalsStart then lineStep else 0)

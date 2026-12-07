@@ -104,6 +104,7 @@ library
       Plugin.Debug.MonadoHudGC
       Plugin.Debug.MonadoHudOpenXRFrameTiming
       Plugin.Debug.MonadoHudParse
+      Plugin.Debug.MonadoHudPresentation
       Plugin.Debug.MonadoHudSnapshot
       Plugin.Debug.MonadoHudState
       Plugin.Debug.MonadoHudTypes
@@ -167,6 +168,7 @@ foreign-library godot-haskell-plugin
     Plugin.Debug.MonadoHudGC
     Plugin.Debug.MonadoHudOpenXRFrameTiming
     Plugin.Debug.MonadoHudParse
+    Plugin.Debug.MonadoHudPresentation
     Plugin.Debug.MonadoHudSnapshot
     Plugin.Debug.MonadoHudState
     Plugin.Debug.MonadoHudTypes
