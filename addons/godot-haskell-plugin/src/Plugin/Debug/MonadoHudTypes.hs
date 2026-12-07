@@ -18,7 +18,7 @@ debugMonadoHudEnabled =
   debugHudModeActive DebugHudMonado
 
 debugMonadoHudHeight :: Int
-debugMonadoHudHeight = 470
+debugMonadoHudHeight = 488
 
 debugMonadoHudLineHeightPixels :: Int
 debugMonadoHudLineHeightPixels = 18
@@ -129,6 +129,29 @@ data MonadoCompositorTiming = MonadoCompositorTiming
   }
   deriving (Show)
 
+-- One completed Godot iteration; preparation is absent without a rendered XR frame.
+-- Mirrors SimulaFramePreparationSample (one double, negative = unavailable).
+newtype FramePreparationSample = FramePreparationSample
+  { framePreparationMs :: Maybe Double
+  }
+  deriving (Show, Eq)
+
+emptyFramePreparationSample :: FramePreparationSample
+emptyFramePreparationSample = FramePreparationSample Nothing
+
+instance Storable FramePreparationSample where
+  sizeOf _ = 8
+  alignment _ = alignment (undefined :: CDouble)
+  peek ptr = FramePreparationSample <$> readMs 0
+    where
+      readMs offset = do
+        value <- realToFrac <$> (peekByteOff ptr offset :: IO CDouble)
+        return $ if value < 0 || isNaN value || isInfinite value then Nothing else Just value
+  poke ptr sample = do
+    pokeByteOff ptr 0 (maybe (-1) realToFrac (framePreparationMs sample) :: CDouble)
+
+type CFunctionTypeReadFramePreparationSamples = Ptr FramePreparationSample -> CUInt -> IO CUInt
+
 data OpenXRFrameTimingSample = OpenXRFrameTimingSample
   { -- Selected Godot frame boundary to just before xrWaitFrame, normally Main::iteration, as measured by godot-openxr.
     -- No sample is recorded if the Main::iteration hook has not marked a usable frame start.
@@ -147,6 +170,7 @@ data OpenXRFrameTimingDrain = OpenXRFrameTimingDrain
   , openXRFrameTimingDrainSampleCount  :: Int
   -- Frame timing samples drained from godot-openxr.
   , openXRFrameTimingDrainSamples      :: [OpenXRFrameTimingSample]
+  , openXRFrameTimingDrainFramePreparationSamples :: [FramePreparationSample]
   }
   deriving (Show)
 
@@ -203,6 +227,7 @@ type CFunctionTypeSimulaOpenXRDebugMonadoHudReadSamples = Ptr COpenXRFrameTiming
 data OpenXRFrameTimingFns = OpenXRFrameTimingFns
   { openXRFrameTimingSetActive   :: CFunctionTypeSimulaOpenXRDebugMonadoHudSetActive
   , openXRFrameTimingReadSamples :: CFunctionTypeSimulaOpenXRDebugMonadoHudReadSamples
+  , openXRFrameTimingReadFramePreparationSamples :: Maybe CFunctionTypeReadFramePreparationSamples
   }
 
 data MonadoTimed a = MonadoTimed
@@ -264,6 +289,8 @@ data MonadoHudState = MonadoHudState
   , monadoHudStateFrameSkipEvents         :: Seq MonadoHudFrameSkipEvent
   , monadoHudStateAppTimingSamples        :: Seq (MonadoTimed MonadoAppTiming)
   , monadoHudStateCompositorTimingSamples :: Seq (MonadoTimed MonadoCompositorTiming)
+  , monadoHudStateFramePreparationSamples :: Seq (MonadoTimed FramePreparationSample)
+  , monadoHudStateWorstFramePreparationSession :: FramePreparationSample
   , monadoHudStateOpenXRFrameTimingSamples :: Seq (MonadoTimed OpenXRFrameTimingSample)
   , monadoHudStateGhcGCFrameTimingSamples :: Seq (MonadoTimed GhcGCFrameTimingSample)
   , monadoHudStateLastOpenXRFrameTimingDrainCount :: Int
@@ -319,6 +346,10 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   , debugMonadoHudSnapshotLatestDisplayMissMs    :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissSessionMs :: Maybe Double
+  , debugMonadoHudSnapshotLatestFramePreparation :: FramePreparationSample
+  , debugMonadoHudSnapshotAvgFramePreparation :: FramePreparationSample
+  , debugMonadoHudSnapshotWorstFramePreparationWindow :: FramePreparationSample
+  , debugMonadoHudSnapshotWorstFramePreparationSession :: FramePreparationSample
   , debugMonadoHudSnapshotLatestOpenXRFrameTimingSample :: Maybe OpenXRFrameTimingSample
   , debugMonadoHudSnapshotWorstOpenXRGodotFrameStartToXrWaitFrameWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstOpenXRGodotFrameStartToXrWaitFrameSessionMs :: Maybe Double
@@ -414,6 +445,8 @@ emptyMonadoHudState =
     , monadoHudStateFrameSkipEvents = Seq.empty
     , monadoHudStateAppTimingSamples = Seq.empty
     , monadoHudStateCompositorTimingSamples = Seq.empty
+    , monadoHudStateFramePreparationSamples = Seq.empty
+    , monadoHudStateWorstFramePreparationSession = emptyFramePreparationSample
     , monadoHudStateOpenXRFrameTimingSamples = Seq.empty
     , monadoHudStateGhcGCFrameTimingSamples = Seq.empty
     , monadoHudStateLastOpenXRFrameTimingDrainCount = 0

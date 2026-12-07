@@ -97,6 +97,8 @@ refreshDebugMonadoHudState now path = do
               processMonadoHudChunk now path cursor resetLog chunk
   openXRDrain <- drainDebugMonadoHudOpenXRFrameTiming
   let openXRFrameTimingSamples = openXRFrameTimingDrainSamples openXRDrain
+  atomically $ modifyTVar' debugMonadoHudStateVar $
+    recordMonadoHudFramePreparationSamples now (openXRFrameTimingDrainFramePreparationSamples openXRDrain)
   when (openXRFrameTimingDrainActive openXRDrain && not (openXRFrameTimingDrainFnsFound openXRDrain)) $
     atomically $
       modifyTVar' debugMonadoHudStateVar $
@@ -181,6 +183,7 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     , "worst_window_pre_xr_non_gc_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstNonGCGodotFrameStartToXrWaitFrameWindowMs snapshot)
     , "worst_session_pre_xr_non_gc_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstNonGCGodotFrameStartToXrWaitFrameSessionMs snapshot)
     , "avg_pre_xr_non_gc_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotAvgNonGCGodotFrameStartToXrWaitFrameMs snapshot)
+    , "latest_frame_preparation_ms: " ++ formatMaybeMs (framePreparationMs $ debugMonadoHudSnapshotLatestFramePreparation snapshot)
     , "latest_xrWaitFrame_wait_ms: " ++ formatMaybeMs (openXRFrameTimingSampleXrWaitFrameSleepMs <$> debugMonadoHudSnapshotLatestOpenXRFrameTimingSample snapshot)
     , "worst_window_xrWaitFrame_wait_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstOpenXRXrWaitFrameSleepWindowMs snapshot)
     , "worst_session_xrWaitFrame_wait_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstOpenXRXrWaitFrameSleepSessionMs snapshot)
@@ -446,9 +449,6 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
       firstBaseline = do
         let appTiming = debugMonadoHudSnapshotLatestAppTiming snapshot
         let compTiming = debugMonadoHudSnapshotLatestCompositorTiming snapshot
-        let openXRTiming = debugMonadoHudSnapshotLatestOpenXRFrameTimingSample snapshot
-        let latestPreXRActual = openXRFrameTimingSampleGodotFrameStartToXrWaitFrameMs <$> openXRTiming
-        let latestXrWaitFrameSleepActual = openXRFrameTimingSampleXrWaitFrameSleepMs <$> openXRTiming
         let latestAppEstimate = monadoAppEstimatedTotalMs <$> appTiming
         let latestAppActual = monadoAppObservedTotalMs <$> appTiming
         let latestCompositorCpuActual = compTiming >>= monadoCompositorWakeToSubmitMs
@@ -456,17 +456,6 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
         let latestCompositorActual = (+) <$> latestCompositorCpuActual <*> latestCompositorGpuActual
         let latestMarginActual = compTiming >>= monadoCompositorPresentMarginMs
         let latestTargetMargin = compTiming >>= monadoCompositorTargetMarginMs
-        let sumMaybes values = sum <$> sequence values
-        let latestKnownWithoutSleepActual = sumMaybes [latestPreXRActual, latestAppActual, latestCompositorActual]
-        let latestTotalActual =
-              sumMaybes
-                [ latestPreXRActual
-                , latestXrWaitFrameSleepActual
-                , latestAppActual
-                , latestCompositorActual
-                , latestMarginActual
-                ]
-        let unknown = Nothing :: Maybe Double
         let avgCompositorActual =
               (+)
                 <$> debugMonadoHudSnapshotAvgCompositorMs snapshot
@@ -479,32 +468,6 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
               (+)
                 <$> debugMonadoHudSnapshotWorstCompositorSessionMs snapshot
                 <*> debugMonadoHudSnapshotWorstCompositorSubmitToInferredGpuDoneSessionMs snapshot
-        let avgKnownWithoutSleepActual =
-              sumMaybes
-                [ debugMonadoHudSnapshotAvgOpenXRGodotFrameStartToXrWaitFrameMs snapshot
-                , debugMonadoHudSnapshotAvgAppObservedMs snapshot
-                , avgCompositorActual
-                ]
-        let avgTotalActual =
-              sumMaybes
-                [ debugMonadoHudSnapshotAvgOpenXRGodotFrameStartToXrWaitFrameMs snapshot
-                , debugMonadoHudSnapshotAvgOpenXRXrWaitFrameSleepMs snapshot
-                , debugMonadoHudSnapshotAvgAppObservedMs snapshot
-                , avgCompositorActual
-                , debugMonadoHudSnapshotAvgPresentMarginMs snapshot
-                ]
-        let worstWindowKnownWithoutSleepActual =
-              sumMaybes
-                [ debugMonadoHudSnapshotWorstOpenXRGodotFrameStartToXrWaitFrameWindowMs snapshot
-                , debugMonadoHudSnapshotWorstAppObservedWindowMs snapshot
-                , worstWindowCompositorActual
-                ]
-        let worstSessionKnownWithoutSleepActual =
-              sumMaybes
-                [ debugMonadoHudSnapshotWorstOpenXRGodotFrameStartToXrWaitFrameSessionMs snapshot
-                , debugMonadoHudSnapshotWorstAppObservedSessionMs snapshot
-                , worstSessionCompositorActual
-                ]
         let eventRow label count latest worstWindow worstSession =
               MonadoHudRow
                 { monadoHudRowMetric = label
@@ -571,6 +534,12 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne latestActual)
                 Nothing ->
                   plainMonadoHudCell MonadoHudToneWarn "no OpenXR"
+        let framePreparationRow label field = actualOnlyTimingRow label
+              (field $ debugMonadoHudSnapshotLatestFramePreparation snapshot)
+              (field $ debugMonadoHudSnapshotAvgFramePreparation snapshot)
+              (field $ debugMonadoHudSnapshotWorstFramePreparationWindow snapshot)
+              (field $ debugMonadoHudSnapshotWorstFramePreparationSession snapshot)
+              False
         let rows =
               [ eventRow
                   "compositor probably missed frame warning"
@@ -702,9 +671,19 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   (debugMonadoHudSnapshotWorstTargetMarginSessionMs snapshot)
                   (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
                   (maybe False (<= 0.5) latestMarginActual)
+              , (actualOnlyTimingRow "totals" Nothing Nothing Nothing Nothing False)
+                  { monadoHudRowLatest = [], monadoHudRowAverage = []
+                  , monadoHudRowWorstWindow = [], monadoHudRowWorstSession = [] }
+              , framePreparationRow
+                  "Simula frame preperation (pre-openxr -> GPU hand-off)"
+                  framePreparationMs
               ]
+        let totalsStart = List.length rows - 2
+        let sectionGapAt rowIndex =
+              (if rowIndex >= 3 then lineStep * 2 else 0)
+              + (if rowIndex >= totalsStart then lineStep else 0)
         forM_ (take rowsAvailable $ zip [0 :: Int ..] rows) $ \(rowIndex, row) -> do
-          let sectionGap = if rowIndex >= 3 then lineStep * 2 else 0
+          let sectionGap = sectionGapAt rowIndex
           let baseline = firstBaseline + lineStep * fromIntegral rowIndex + sectionGap
           let color =
                 if monadoHudRowHot row
@@ -713,7 +692,12 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                     if monadoHudRowWarn row
                       then warnColor
                       else neutralColor
-          drawBoldText (monadoHudRowMetric row) color left baseline metricWidth
+          -- Timing rows have no counters; use that space for the longer labels.
+          latestTextWidth <- sum <$> mapM (measureTextWidth . monadoHudCellSegmentText) (monadoHudRowLatest row)
+          let labelWidth = if null (monadoHudRowCount row) && null (monadoHudRowRate row)
+                then max metricWidth (latestRight - left - latestTextWidth - 16)
+                else metricWidth
+          drawBoldText (monadoHudRowMetric row) color left baseline labelWidth
           drawRightAlignedText (monadoHudRowCount row) color countRight baseline countWidth
           drawRightAlignedText (monadoHudRowRate row) color rateRight baseline rateWidth
           drawRightAlignedSegments colorForTone (monadoHudRowLatest row) latestRight baseline latestWidth
@@ -724,7 +708,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
         case debugMonadoHudSnapshotErrors snapshot of
           err : _ -> do
             let visibleRows = min rowsAvailable (List.length rows)
-            let sectionGap = if visibleRows >= 3 then lineStep * 2 else 0
+            let sectionGap = sectionGapAt visibleRows
             let baseline = firstBaseline + lineStep * fromIntegral visibleRows + sectionGap
             drawText (fitTextForWidth availableWidth err) hotColor left baseline availableWidth
           [] -> return ()

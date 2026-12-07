@@ -21,6 +21,10 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotLatestDisplayMissMs = lastMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissWindowMs = maxMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissSessionMs = monadoHudStateWorstDisplayMissSessionMs state
+    , debugMonadoHudSnapshotLatestFramePreparation = maybe emptyFramePreparationSample monadoTimedValue (lastMaybe framePreparationSamples)
+    , debugMonadoHudSnapshotAvgFramePreparation = aggregateFramePreparation average
+    , debugMonadoHudSnapshotWorstFramePreparationWindow = aggregateFramePreparation maxMaybe
+    , debugMonadoHudSnapshotWorstFramePreparationSession = monadoHudStateWorstFramePreparationSession state
     , debugMonadoHudSnapshotLatestOpenXRFrameTimingSample = monadoTimedValue <$> lastMaybe openXRSamples
     , debugMonadoHudSnapshotWorstOpenXRGodotFrameStartToXrWaitFrameWindowMs = maxMaybe openXRGodotFrameStartToXrWaitFrameValues
     , debugMonadoHudSnapshotWorstOpenXRGodotFrameStartToXrWaitFrameSessionMs = monadoHudStateWorstOpenXRGodotFrameStartToXrWaitFrameSessionMs state
@@ -111,6 +115,9 @@ buildDebugMonadoHudSnapshot now path state =
     appSamples = Foldable.toList (monadoHudStateAppTimingSamples trimmed)
     compositorSamples = Foldable.toList (monadoHudStateCompositorTimingSamples trimmed)
     compositorEstimateValues = mapMaybe (monadoCompositorEstimateMs . monadoTimedValue) compositorSamples
+    framePreparationSamples = Foldable.toList (monadoHudStateFramePreparationSamples trimmed)
+    aggregateFramePreparation aggregate = FramePreparationSample
+      (aggregate $ mapMaybe (framePreparationMs . monadoTimedValue) framePreparationSamples)
     openXRSamples = Foldable.toList (monadoHudStateOpenXRFrameTimingSamples trimmed)
     ghcGCSamples = Foldable.toList (monadoHudStateGhcGCFrameTimingSamples trimmed)
     displayMisses = List.filter (\event -> monadoHudFrameSkipEventKind event == MonadoHudDisplayMiss) frameSkipEvents

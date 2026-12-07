@@ -134,6 +134,9 @@ trimMonadoHudState now state =
     , monadoHudStateCompositorTimingSamples =
         trimSeqToLast debugMonadoHudMaxTimingSamples $
           Seq.dropWhileL (\sample -> diffUTCTime now (monadoTimedAt sample) > debugMonadoHudWindowInSeconds) (monadoHudStateCompositorTimingSamples state)
+    , monadoHudStateFramePreparationSamples =
+        trimSeqToLast debugMonadoHudMaxTimingSamples $
+          Seq.dropWhileL (\sample -> diffUTCTime now (monadoTimedAt sample) > debugMonadoHudWindowInSeconds) (monadoHudStateFramePreparationSamples state)
     , monadoHudStateOpenXRFrameTimingSamples =
         trimSeqToLast debugMonadoHudMaxTimingSamples $
           Seq.dropWhileL (\sample -> diffUTCTime now (monadoTimedAt sample) > debugMonadoHudWindowInSeconds) (monadoHudStateOpenXRFrameTimingSamples state)
@@ -336,7 +339,9 @@ recordMonadoHudSamplerStatus gcStatsEnabled openXRDrainCount gcDrainCount state 
 clearMonadoHudOpenXRFrameTimingState :: MonadoHudState -> MonadoHudState
 clearMonadoHudOpenXRFrameTimingState state =
   state
-    { monadoHudStateOpenXRFrameTimingSamples = Seq.empty
+    { monadoHudStateFramePreparationSamples = Seq.empty
+    , monadoHudStateWorstFramePreparationSession = emptyFramePreparationSample
+    , monadoHudStateOpenXRFrameTimingSamples = Seq.empty
     , monadoHudStateGhcGCFrameTimingSamples = Seq.empty
     , monadoHudStateLastOpenXRFrameTimingDrainCount = 0
     , monadoHudStateLastGhcGCFrameTimingDrainCount = 0
@@ -369,3 +374,16 @@ maxMaybe values = Just $ List.maximum values
 minMaybe :: [Double] -> Maybe Double
 minMaybe [] = Nothing
 minMaybe values = Just $ List.minimum values
+
+-- Aggregate complete per-frame observations, never sums of unrelated maxima.
+recordMonadoHudFramePreparationSamples :: UTCTime -> [FramePreparationSample] -> MonadoHudState -> MonadoHudState
+recordMonadoHudFramePreparationSamples now samples state =
+  trimMonadoHudState now $ List.foldl' record state samples
+  where
+    record current sample =
+      let previous = monadoHudStateWorstFramePreparationSession current
+      in current
+        { monadoHudStateFramePreparationSamples = monadoHudStateFramePreparationSamples current |> MonadoTimed now sample
+        , monadoHudStateWorstFramePreparationSession = FramePreparationSample
+            (updateSessionMax (framePreparationMs previous) (framePreparationMs sample))
+        }
