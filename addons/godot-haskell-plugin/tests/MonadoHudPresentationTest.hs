@@ -34,6 +34,16 @@ main = do
     assert "duplicate native and repeated refresh count once" (Seq.length (presentationSamples (resolve [native] s)) == 1)
   let before = resolve [native] (records [submitted,latched])
   assert "no prediction substituted for actual feedback" (stats before == emptyStats)
+  let later = native {submissionSampleId=2, submissionStartNs=2000000, submissionDisplayNs=33000000}
+      predictions = resolve [later,native] before
+  assert "same-frame predictions without feedback, newest start first and no duplicate"
+    (predictedDisplayStatistics predictions == (Just 31, Just 28, Just 31, Just 31))
+  assert "predictions expire independently of session worst"
+    (predictedDisplayStatistics (trimPresentationState 10 1024 (addUTCTime 11 t0) predictions)
+      == (Nothing, Nothing, Nothing, Just 31))
+  forM_ [0,500000] $ \display ->
+    assert "missing or earlier predicted time excluded"
+      (predictedDisplayStatistics (resolve [native {submissionDisplayNs=display}] emptyPresentationState) == emptyStats)
   let after = resolve [] (recordPresentationLine t0 presented before)
   assert "delayed feedback" (stats after == (Just 25,Just 25,Just 25,Just 25))
   let nativeFirst = resolve [native] emptyPresentationState

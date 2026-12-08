@@ -201,6 +201,10 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     , "avg_frame_start_to_presentation_ms: " ++ formatMaybeMs (let (_, v, _, _) = debugMonadoHudSnapshotPresentation snapshot in v)
     , "worst_window_frame_start_to_presentation_ms: " ++ formatMaybeMs (let (_, _, v, _) = debugMonadoHudSnapshotPresentation snapshot in v)
     , "worst_session_frame_start_to_presentation_ms: " ++ formatMaybeMs (let (_, _, _, v) = debugMonadoHudSnapshotPresentation snapshot in v)
+    , "latest_frame_start_to_predicted_display_ms: " ++ formatMaybeMs (let (v, _, _, _) = debugMonadoHudSnapshotPredictedDisplay snapshot in v)
+    , "avg_frame_start_to_predicted_display_ms: " ++ formatMaybeMs (let (_, v, _, _) = debugMonadoHudSnapshotPredictedDisplay snapshot in v)
+    , "worst_window_frame_start_to_predicted_display_ms: " ++ formatMaybeMs (let (_, _, v, _) = debugMonadoHudSnapshotPredictedDisplay snapshot in v)
+    , "worst_session_frame_start_to_predicted_display_ms: " ++ formatMaybeMs (let (_, _, _, v) = debugMonadoHudSnapshotPredictedDisplay snapshot in v)
     , "latest_frame_preparation_ms: " ++ formatMaybeMs (framePreparationMs $ debugMonadoHudSnapshotLatestFramePreparation snapshot)
     , "latest_xrWaitFrame_wait_ms: " ++ formatMaybeMs (openXRFrameTimingSampleXrWaitFrameSleepMs <$> debugMonadoHudSnapshotLatestOpenXRFrameTimingSample snapshot)
     , "worst_window_xrWaitFrame_wait_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotWorstOpenXRXrWaitFrameSleepWindowMs snapshot)
@@ -511,15 +515,16 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                 , monadoHudRowHot = False
                 , monadoHudRowWarn = warn
                 }
-        let actualOnlyTimingRow label latestActual avgActual worstWindowActual worstSessionActual warn =
+        let actualOnlyTimingRow = singleTimingRow MonadoHudToneActual
+            singleTimingRow tone label latestActual avgActual worstWindowActual worstSessionActual warn =
               MonadoHudRow
                 { monadoHudRowMetric = label
                 , monadoHudRowCount = ""
                 , monadoHudRowRate = ""
-                , monadoHudRowLatest = plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne latestActual)
-                , monadoHudRowAverage = plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne avgActual)
-                , monadoHudRowWorstWindow = plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne worstWindowActual)
-                , monadoHudRowWorstSession = plainMonadoHudCell MonadoHudToneActual (formatMaybeMsOne worstSessionActual)
+                , monadoHudRowLatest = plainMonadoHudCell tone (formatMaybeMsOne latestActual)
+                , monadoHudRowAverage = plainMonadoHudCell tone (formatMaybeMsOne avgActual)
+                , monadoHudRowWorstWindow = plainMonadoHudCell tone (formatMaybeMsOne worstWindowActual)
+                , monadoHudRowWorstSession = plainMonadoHudCell tone (formatMaybeMsOne worstSessionActual)
                 , monadoHudRowHot = False
                 , monadoHudRowWarn = warn
                 }
@@ -561,6 +566,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
               False
         let (intervalLatest, intervalAvg, intervalWorstWindow, intervalWorstSession) = debugMonadoHudSnapshotFrameInterval snapshot
         let (presentationLatest, presentationAvg, presentationWorstWindow, presentationWorstSessionMs) = debugMonadoHudSnapshotPresentation snapshot
+        let (predictedLatest, predictedAvg, predictedWindow, predictedSession) = debugMonadoHudSnapshotPredictedDisplay snapshot
         let rows =
               [ eventRow
                   "compositor probably missed frame warning"
@@ -681,17 +687,25 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   (debugMonadoHudSnapshotWorstCompositorSubmitToInferredGpuDoneWindowMs snapshot)
                   (debugMonadoHudSnapshotWorstCompositorSubmitToInferredGpuDoneSessionMs snapshot)
                   False
-              , timingRow
-                  "monado presentation margin"
-                  latestTargetMargin
-                  (compTiming >>= monadoCompositorPresentMarginMs)
-                  (debugMonadoHudSnapshotAvgTargetMarginMs snapshot)
-                  (debugMonadoHudSnapshotAvgPresentMarginMs snapshot)
-                  (debugMonadoHudSnapshotWorstTargetMarginWindowMs snapshot)
-                  (debugMonadoHudSnapshotWorstPresentMarginWindowMs snapshot)
-                  (debugMonadoHudSnapshotWorstTargetMarginSessionMs snapshot)
-                  (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
-                  (maybe False (<= 0.5) latestMarginActual)
+              , case compTiming >>= monadoCompositorInferredGpuDoneToDesiredMs of
+                  Just slack | isNothing latestMarginActual && isNothing latestTargetMargin ->
+                    singleTimingRow MonadoHudToneEstimate "monado presentation margin"
+                      (Just slack)
+                      (debugMonadoHudSnapshotAvgCompositorInferredGpuDoneToDesiredMs snapshot)
+                      (debugMonadoHudSnapshotWorstCompositorInferredGpuDoneToDesiredWindowMs snapshot)
+                      (debugMonadoHudSnapshotWorstCompositorInferredGpuDoneToDesiredSessionMs snapshot)
+                      (slack <= 0.5)
+                  _ -> timingRow
+                    "monado presentation margin"
+                    latestTargetMargin
+                    latestMarginActual
+                    (debugMonadoHudSnapshotAvgTargetMarginMs snapshot)
+                    (debugMonadoHudSnapshotAvgPresentMarginMs snapshot)
+                    (debugMonadoHudSnapshotWorstTargetMarginWindowMs snapshot)
+                    (debugMonadoHudSnapshotWorstPresentMarginWindowMs snapshot)
+                    (debugMonadoHudSnapshotWorstTargetMarginSessionMs snapshot)
+                    (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
+                    (maybe False (<= 0.5) latestMarginActual)
               , (actualOnlyTimingRow "HIGH-LEVEL TIMING STATS" Nothing Nothing Nothing Nothing False)
                   { monadoHudRowLatest = [], monadoHudRowAverage = []
                   , monadoHudRowWorstWindow = [], monadoHudRowWorstSession = [] }
@@ -704,8 +718,11 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
               , framePreparationRow
                   "Simula frame preperation (pre-openxr -> GPU hand-off)"
                   framePreparationMs
-              , actualOnlyTimingRow "Frame start -> presentation"
-                  presentationLatest presentationAvg presentationWorstWindow presentationWorstSessionMs False
+              , if isNothing presentationLatest && isJust predictedLatest
+                  then singleTimingRow MonadoHudToneEstimate "Frame start -> display"
+                         predictedLatest predictedAvg predictedWindow predictedSession False
+                  else actualOnlyTimingRow "Frame start -> display"
+                         presentationLatest presentationAvg presentationWorstWindow presentationWorstSessionMs False
               ]
         let highLevelStatsStart = List.length rows - 5
         let sectionGapAt rowIndex =

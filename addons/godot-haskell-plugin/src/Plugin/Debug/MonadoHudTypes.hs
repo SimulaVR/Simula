@@ -358,6 +358,7 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   , debugMonadoHudSnapshotWorstDisplayMissWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissSessionMs :: Maybe Double
   , debugMonadoHudSnapshotPresentation :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
+  , debugMonadoHudSnapshotPredictedDisplay :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotFrameInterval :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotLatestFramePreparation :: FramePreparationSample
   , debugMonadoHudSnapshotAvgFramePreparation :: FramePreparationSample

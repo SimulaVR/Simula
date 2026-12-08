@@ -24,6 +24,7 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotWorstDisplayMissWindowMs = maxMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissSessionMs = monadoHudStateWorstDisplayMissSessionMs state
     , debugMonadoHudSnapshotPresentation = presentationStatistics (monadoHudStatePresentation trimmed)
+    , debugMonadoHudSnapshotPredictedDisplay = predictedDisplayStatistics (monadoHudStatePresentation trimmed)
     , debugMonadoHudSnapshotFrameInterval =
         (lastMaybe frameIntervals, average frameIntervals, maxMaybe frameIntervals, monadoHudStateWorstFrameIntervalSessionMs state)
     , debugMonadoHudSnapshotLatestFramePreparation = maybe emptyFramePreparationSample monadoTimedValue (lastMaybe framePreparationSamples)

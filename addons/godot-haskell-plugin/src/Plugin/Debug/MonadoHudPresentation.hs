@@ -1,5 +1,5 @@
 -- Correlate application submissions with actual presentation feedback. No sums
--- of independently sampled durations or predicted presentation timestamps.
+-- of independently sampled durations. Track OpenXR display predictions separately.
 module Plugin.Debug.MonadoHudPresentation where
 
 import Control.Monad (guard)
@@ -73,11 +73,12 @@ data PresentationState = PresentationState
   , presentationLatched :: Map.Map AppFrameKey (UTCTime, Integer, Integer)
   , presentationActual :: Map.Map Integer (UTCTime, Integer)
   , presentationSamples :: Seq.Seq (UTCTime, Word64, Double)
+  , predictedDisplayWorstSession :: Maybe Double
   , presentationWorstSession :: Maybe Double
   } deriving (Show)
 
 emptyPresentationState :: PresentationState
-emptyPresentationState = PresentationState Map.empty Map.empty Map.empty Map.empty Seq.empty Nothing
+emptyPresentationState = PresentationState Map.empty Map.empty Map.empty Map.empty Seq.empty Nothing Nothing
 
 -- IDs increase within a service lifetime; the owner clears this state on log
 -- replacement/truncation and HUD activation changes. Bounds also cover stalled
@@ -122,9 +123,11 @@ resolvePresentations window limit now incoming initial = trimPresentationState w
       , submissionStartNs sample > 0
       , submissionStartNs sample <= submissionBeginNs sample
       , submissionBeginNs sample <= submissionEndNs sample
-      , submissionDisplayNs sample > 0 = s
-          { presentationNative = bounded $ Map.insertWith (\_ old -> old) (submissionSampleId sample)
-              (now, sample, False) (presentationNative s) }
+      , submissionDisplayNs sample > 0
+      , Map.notMember (submissionSampleId sample) (presentationNative s) = s
+          { presentationNative = bounded $ Map.insert (submissionSampleId sample)
+              (now, sample, False) (presentationNative s)
+          , predictedDisplayWorstSession = max (predictedDisplayWorstSession s) (predictedDisplayMs sample) }
       | otherwise = s
     byDisplay = Map.fromListWith (++)
       [(display, [(key, delivered)]) | (key, (_, display, delivered)) <- Map.toList (presentationSubmitted state)]
@@ -155,12 +158,22 @@ resolvePresentations window limit now incoming initial = trimPresentationState w
 
 -- Latest means newest Godot frame start, rather than last-arriving feedback.
 presentationStatistics :: PresentationState -> (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
-presentationStatistics s = (latest, average, worst, presentationWorstSession s)
-  where
-    samples = toList (presentationSamples s)
-    values = [ms | (_, _, ms) <- samples]
-    latest = case List.sortOn (\(_, start, _) -> start) samples of
-      [] -> Nothing
-      xs -> let (_, _, ms) = last xs in Just ms
-    average = if null values then Nothing else Just (sum values / fromIntegral (length values))
-    worst = if null values then Nothing else Just (maximum values)
+presentationStatistics s = elapsedStatistics (presentationWorstSession s)
+  [(start, ms) | (_, start, ms) <- toList (presentationSamples s)]
+
+-- The bridge converts the submitted OpenXR display time to CLOCK_MONOTONIC.
+predictedDisplayMs :: FrameSubmissionSample -> Maybe Double
+predictedDisplayMs sample = do
+  guard (submissionDisplayNs sample >= submissionStartNs sample)
+  pure $ fromIntegral (submissionDisplayNs sample - submissionStartNs sample) / 1000000
+
+predictedDisplayStatistics :: PresentationState -> (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
+predictedDisplayStatistics s = elapsedStatistics (predictedDisplayWorstSession s)
+  [(submissionStartNs sample, ms) | (_, sample, _) <- Map.elems (presentationNative s)
+                                  , Just ms <- [predictedDisplayMs sample]]
+
+elapsedStatistics :: Maybe Double -> [(Word64, Double)] -> (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
+elapsedStatistics session [] = (Nothing, Nothing, Nothing, session)
+elapsedStatistics session samples =
+  (Just (snd (maximum samples)), Just (sum values / fromIntegral (length values)), Just (maximum values), session)
+  where values = map snd samples
