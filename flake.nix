@@ -14,7 +14,7 @@
       url = "git+https://github.com/SimulaVR/godot-haskell?rev=2ca4d94b819cce18f68f7013cac482b3f083fbe8&submodules=1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    monado.url = "git+https://github.com/SimulaVR/monado-xv?rev=05f5d11c99990ef38407d543e282c90cc24b0d66&submodules=1";
+    monado.url = "git+https://github.com/SimulaVR/monado-xv?rev=e80072645b2e598d731ac9a8cc17cdf3062c2cf9&submodules=1";
     environments = {
       url = "git+https://github.com/SimulaVR/environments?rev=91bb3777d558e809be12bcc94f6c984487994765";
       flake = false;
@@ -554,6 +554,7 @@
               # Otherwise, use the nix store for everything
               else
                 export XR_RUNTIME_JSON="${monado}/share/openxr/1/openxr_monado.json"
+                export SIMULA_MONADO_CTL="''${SIMULA_MONADO_CTL:-${monado}/bin/monado-ctl}"
                 GODOT_BINARY="${inputs.godot.packages."${system}".godot}/bin/godot"
                 PROJECT_PATH="$SIMULA_NIX_DIR/opt/simula"
 

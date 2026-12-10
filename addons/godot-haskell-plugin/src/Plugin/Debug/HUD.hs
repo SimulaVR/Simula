@@ -3,6 +3,11 @@
 module Plugin.Debug.HUD where
 
 import Control.Exception
+import System.Directory (doesFileExist)
+import System.Environment (lookupEnv)
+import System.Exit (ExitCode(..))
+import System.Process (readProcessWithExitCode)
+import System.Posix.Process (getProcessID)
 import Control.Lens hiding (Context)
 import Control.Monad
 import Control.Concurrent.STM.TVar
@@ -20,7 +25,7 @@ import Plugin.Debug.DamagedRegions
 import Plugin.Debug.DamagedRegionTypes
 import Plugin.Debug.HudTypes
 import Plugin.Debug.MemoryHudTypes
-import Plugin.Debug.MonadoHudState (setDebugMonadoHudOpenXRFrameTimingActive)
+import Plugin.Debug.MonadoHudState (debugMonadoHudSnapshotCacheVar, setDebugMonadoHudOpenXRFrameTimingActive, debugMonadoHudStateVar, recordMonadoHudError)
 import Plugin.Debug.MonadoHudTypes
 import Plugin.Debug.ProfileHud
 import Plugin.Debug.ProfileHudTypes
@@ -40,6 +45,8 @@ newDebugHudFont fontSize = do
   dynamicFontData' <- load GodotDynamicFontData "DynamicFontData" "res://OpenSansEmoji.ttf"
   let dynamicFontData = Maybe.fromJust dynamicFontData'
   G.set_font_data debugFont dynamicFontData
+  icons <- load GodotDynamicFontData "DynamicFontData" "res://AppFloorEmoji.ttf"
+  forM_ icons (G.add_fallback debugFont)
   G.set_size debugFont fontSize
   return debugFont
 
@@ -120,7 +127,9 @@ handleDebugHudClick gsvs coords pressed buttonIndex =
             Nothing ->
               if debugHudRuntimeActiveMode state == DebugHudProfile
                 then handleDebugProfileHudClick gss gsvs coords pressed
-                else return False
+                else if debugHudRuntimeActiveMode state == DebugHudMonado
+                  then handleAppFloorClick hudGeometry coords pressed
+                  else return False
             Just DebugHudControlClose -> do
               when pressed $
                 closeDebugHud gss
@@ -129,6 +138,42 @@ handleDebugHudClick gsvs coords pressed buttonIndex =
               when pressed $
                 selectDebugHudMode gss mode
               return True
+
+handleAppFloorClick :: CanvasBaseGeometry -> CanvasBaseCoordinates -> Bool -> IO Bool
+handleAppFloorClick geometry coords pressed = do
+  let (x, y) = canvasBaseCoordinatesTuple coords
+      (_, tabTop, width, tabHeight) = canvasBaseGeometryTuple geometry
+      padding = fromIntegral debugHudPaddingPixels
+      top = tabTop + tabHeight + padding
+      inside start = x >= padding + start && x < padding + start + appFloorButtonWidth
+      control = List.find (\(_, _, start) -> inside start) appFloorButtons
+  cached <- readTVarIO debugMonadoHudSnapshotCacheVar
+  case (control, cached >>= debugMonadoHudSnapshotAppFloor . snd) of
+    (Just (button, _, _), Just _) | y >= top && y < top + debugMonadoHudLineStepPixels && x < width -> do
+      when pressed $ do
+        result <- try (changeAppFloor button) :: IO (Either IOException ())
+        case result of
+          Left err -> atomically $ modifyTVar' debugMonadoHudStateVar $
+            recordMonadoHudError ("min app time: " ++ displayException err)
+          Right () -> return ()
+      return True
+    _ -> return False
+
+changeAppFloor :: AppFloorButton -> IO ()
+changeAppFloor button = do
+  let local = "./submodules/monado/build/src/xrt/targets/ctl/monado-ctl"
+  configured <- lookupEnv "SIMULA_MONADO_CTL"
+  localBuilt <- doesFileExist local
+  let ctl = Maybe.fromMaybe (if localBuilt then local else "monado-ctl") configured
+  owner <- ("pid:" ++) . show <$> getProcessID
+  let args = case button of
+        LowerAppFloor -> ["--adjust-min-app-time-ms", owner, "-0.5"]
+        RaiseAppFloor -> ["--adjust-min-app-time-ms", owner, "0.5"]
+        ToggleAppFloorDefault -> ["--toggle-min-app-time-ms", owner]
+  (status, _, err) <- readProcessWithExitCode ctl args ""
+  case status of
+    ExitSuccess -> return ()
+    ExitFailure _ -> ioError $ userError err
 
 handleDebugProfileHudClick :: GodotSimulaServer -> GodotSimulaViewSprite -> CanvasBaseCoordinates -> Bool -> IO Bool
 handleDebugProfileHudClick gss gsvs coords pressed = do

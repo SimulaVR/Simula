@@ -23,6 +23,9 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotLatestDisplayMissMs = lastMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissWindowMs = maxMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissSessionMs = monadoHudStateWorstDisplayMissSessionMs state
+    , debugMonadoHudSnapshotAppFloor = do
+        (at, ms) <- monadoHudStateAppFloor trimmed
+        if diffUTCTime now at <= 3 then Just ms else Nothing
     , debugMonadoHudSnapshotPresentation = presentationStatistics (monadoHudStatePresentation trimmed)
     , debugMonadoHudSnapshotPredictedDisplay = predictedDisplayStatistics (monadoHudStatePresentation trimmed)
     , debugMonadoHudSnapshotFrameInterval =

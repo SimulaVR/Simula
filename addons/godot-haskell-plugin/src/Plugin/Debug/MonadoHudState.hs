@@ -9,6 +9,7 @@ import Data.Maybe
 import Data.Sequence ((|>))
 import qualified Data.Sequence as Seq
 import Data.Time.Clock
+import Text.Read (readMaybe)
 import System.Directory
 import System.Environment
 import System.FilePath ((</>))
@@ -94,10 +95,10 @@ setDebugMonadoHudOpenXRFrameTimingActive active = do
         writeTVar debugMonadoHudSnapshotCacheVar Nothing
     setDebugMonadoHudGhcGCFrameTimingActive active
 
-processMonadoHudChunk :: UTCTime -> FilePath -> MonadoLogCursor -> Bool -> String -> MonadoHudState -> MonadoHudState
-processMonadoHudChunk now path cursor resetLog chunk state =
+processMonadoHudChunk :: String -> UTCTime -> FilePath -> MonadoLogCursor -> Bool -> String -> MonadoHudState -> MonadoHudState
+processMonadoHudChunk pid now path cursor resetLog chunk state =
   trimMonadoHudState now $
-    (List.foldl' (consumeMonadoHudLine now) baseState completeLines)
+    (List.foldl' (consumeMonadoHudLine pid now) baseState completeLines)
       { monadoHudStateLogPath = Just path
       , monadoHudStateLogCursor = Just cursor
       , monadoHudStatePartialLine = partialLine
@@ -154,8 +155,15 @@ trimSeqToLast :: Int -> Seq.Seq a -> Seq.Seq a
 trimSeqToLast maxCount values =
   Seq.drop (max 0 (Seq.length values - maxCount)) values
 
-consumeMonadoHudLine :: UTCTime -> MonadoHudState -> String -> MonadoHudState
-consumeMonadoHudLine now state line =
+consumeMonadoHudLine :: String -> UTCTime -> MonadoHudState -> String -> MonadoHudState
+consumeMonadoHudLine pid now state line
+  | "HUD_APP_MIN_TIME_V1" `List.isInfixOf` line
+  , [_, owner, value] <- dropWhile (/= "HUD_APP_MIN_TIME_V1") (words line)
+  , owner == "pid=" ++ pid
+  , Just raw <- List.stripPrefix "ms=" value
+  , Just ms <- readMaybe raw =
+      state { monadoHudStateAppFloor = Just (now, ms) }
+consumeMonadoHudLine _ now state line =
   updateMonadoCompositorTiming now line $
     updateMonadoAppTiming now line $
       addMonadoEventFromLine now line $ state

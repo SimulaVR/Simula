@@ -18,6 +18,16 @@ debugMonadoHudEnabled :: IO Bool
 debugMonadoHudEnabled =
   debugHudModeActive DebugHudMonado
 
+data AppFloorButton = LowerAppFloor | RaiseAppFloor | ToggleAppFloorDefault
+
+-- Consecutive hit boxes shared by the header renderer and the click handler.
+appFloorButtons :: [(AppFloorButton, String, Float)]
+appFloorButtons = zipWith place [0..] [(LowerAppFloor, "⬇"), (RaiseAppFloor, "⬆"), (ToggleAppFloorDefault, "🇩")]
+  where place index (button, glyph) = (button, glyph, 274 + index * appFloorButtonWidth)
+
+appFloorButtonWidth :: Float
+appFloorButtonWidth = 20
+
 debugMonadoHudHeight :: Int
 debugMonadoHudHeight = 542
 
@@ -296,6 +306,7 @@ data MonadoHudState = MonadoHudState
   , monadoHudStateFrameSkipEvents         :: Seq MonadoHudFrameSkipEvent
   , monadoHudStateAppTimingSamples        :: Seq (MonadoTimed MonadoAppTiming)
   , monadoHudStateCompositorTimingSamples :: Seq (MonadoTimed MonadoCompositorTiming)
+  , monadoHudStateAppFloor :: Maybe (UTCTime, Double)
   , monadoHudStatePresentation :: PresentationState
   , monadoHudStateFrameIntervalsMs :: Seq (MonadoTimed Double)
   , monadoHudStateWorstFrameIntervalSessionMs :: Maybe Double
@@ -357,6 +368,7 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   , debugMonadoHudSnapshotLatestDisplayMissMs    :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissSessionMs :: Maybe Double
+  , debugMonadoHudSnapshotAppFloor :: Maybe Double
   , debugMonadoHudSnapshotPresentation :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotPredictedDisplay :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotFrameInterval :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
@@ -459,6 +471,7 @@ emptyMonadoHudState =
     , monadoHudStateFrameSkipEvents = Seq.empty
     , monadoHudStateAppTimingSamples = Seq.empty
     , monadoHudStateCompositorTimingSamples = Seq.empty
+    , monadoHudStateAppFloor = Nothing
     , monadoHudStatePresentation = emptyPresentationState
     , monadoHudStateFrameIntervalsMs = Seq.empty
     , monadoHudStateWorstFrameIntervalSessionMs = Nothing

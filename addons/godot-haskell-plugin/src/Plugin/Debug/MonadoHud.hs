@@ -21,6 +21,7 @@ import Linear
 import Numeric (showFFloat)
 import System.Directory
 import System.IO
+import System.Posix.Process (getProcessID)
 
 import Plugin.Debug.MonadoHudLog
 import Plugin.Debug.MonadoHudSnapshot
@@ -81,6 +82,7 @@ getDebugMonadoHudSnapshot = do
 
 refreshDebugMonadoHudState :: UTCTime -> FilePath -> IO ()
 refreshDebugMonadoHudState now path = do
+  pid <- show <$> getProcessID
   exists <- doesFileExist path
   if not exists
     then
@@ -98,7 +100,7 @@ refreshDebugMonadoHudState now path = do
         Right (cursor, resetLog, chunk) ->
           atomically $
             modifyTVar' debugMonadoHudStateVar $
-              processMonadoHudChunk now path cursor resetLog chunk
+              processMonadoHudChunk pid now path cursor resetLog chunk
   openXRDrain <- drainDebugMonadoHudOpenXRFrameTiming
   let openXRFrameTimingSamples = openXRFrameTimingDrainSamples openXRDrain
   atomically $ modifyTVar' debugMonadoHudStateVar $
@@ -166,6 +168,7 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     [ "SIMULA_DEBUG_MONADO_HUD live"
     , "updated: " ++ show (debugMonadoHudSnapshotUpdatedAt snapshot)
     , "log: " ++ debugMonadoHudSnapshotLogPath snapshot
+    , "min_app_time_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotAppFloor snapshot)
     , "window_s: " ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
     , "latest_frame_start_to_frame_start_ms: " ++ formatMaybeMs intervalLatest
     , "avg_frame_start_to_frame_start_ms: " ++ formatMaybeMs intervalAvg
@@ -410,14 +413,16 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
   let headerBaseline = top + fontAscent
   let headerText = formatMonadoHudHeader snapshot
   drawText headerText headerColor left headerBaseline availableWidth
-  headerWidth <- measureTextWidth headerText
+  forM_ (debugMonadoHudSnapshotAppFloor snapshot) $ \_ ->
+    forM_ appFloorButtons $ \(_, glyph, offset) ->
+      drawText glyph headerColor (left + offset) headerBaseline appFloorButtonWidth
   drawColorLegend
     [ (estimateColor, " = monado's estimate or target    ")
     , (headerColor, " = actually measured value    ")
     , (aheadColor, " = positive difference    ")
     , (hotColor, " = negative difference")
     ]
-    (left + headerWidth + 16) headerBaseline (left + availableWidth)
+    (left + maximum [offset + appFloorButtonWidth | (_, _, offset) <- appFloorButtons] + 8) headerBaseline (left + availableWidth)
   drawEventStrip stripTop stripHeight
   drawBoldText "metric" headerColor left tableTop metricWidth
   drawRightAlignedBoldText "count (window)" headerColor countRight tableTop countWidth
@@ -868,7 +873,7 @@ formatMonadoHudHeader :: DebugMonadoHudSnapshot -> String
 formatMonadoHudHeader snapshot =
   "window="
     ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
-    ++ "s"
+    ++ "s   min app time=" ++ formatMaybeMs (debugMonadoHudSnapshotAppFloor snapshot)
 
 formatMonadoHudRefreshRate :: DebugMonadoHudSnapshot -> String
 formatMonadoHudRefreshRate snapshot =
