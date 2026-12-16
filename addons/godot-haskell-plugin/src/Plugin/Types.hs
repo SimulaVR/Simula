@@ -573,17 +573,22 @@ instance HasBaseClass GodotSimulaViewSprite where
   type BaseClass GodotSimulaViewSprite = GodotRigidBody
   super gsvs = GodotRigidBody (_gsvsObj gsvs)
 
+-- A retained timing panel, the snapshot and layout it represents, and the
+-- drawing action Godot invokes if it invalidates the CanvasItem.
+data TimingLayer = TimingLayer GodotNode2D UTCTime (Float, Float, Float) (IO ())
+
 data CanvasBase = CanvasBase {
     _cbObject           :: GodotObject
   , _cbGSVS             :: TVar GodotSimulaViewSprite
   , _cbViewport         :: TVar GodotViewport
+  , _cbTimingLayer      :: TVar (Maybe TimingLayer)
   , _cbDebugContentFont :: TVar GodotDynamicFont -- If we try to use the same font for different parts of the HUD (with different font sizes)
   , _cbDebugHudTabFont  :: TVar GodotDynamicFont -- ...weird things occur, so we store them as two separate entries.
 }
 
 instance HasBaseClass CanvasBase where
   type BaseClass CanvasBase = GodotNode2D
-  super (CanvasBase obj _ _ _ _ ) = GodotNode2D obj
+  super = GodotNode2D . _cbObject
 
 data CanvasSurface = CanvasSurface {
     _csObject       :: GodotObject

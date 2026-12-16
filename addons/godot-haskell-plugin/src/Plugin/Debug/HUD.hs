@@ -287,7 +287,7 @@ debugHudControlGeometries hudGeometry =
         )
         (zip [0 :: Int ..] debugHudModes)
 
-drawDebugHudTabs :: CanvasBase -> GodotDynamicFont -> DebugHudMode -> CanvasBaseGeometry -> IO ()
+drawDebugHudTabs :: GodotNode2D -> GodotDynamicFont -> DebugHudMode -> CanvasBaseGeometry -> IO ()
 drawDebugHudTabs cb debugFont activeMode hudGeometry = do
   barRect <- canvasBaseGeometryToGodotRect2 hudGeometry
   barColor <- (toLowLevel $ (rgb 0.04 0.045 0.05) `withOpacity` 0.96) :: IO GodotColor
@@ -314,17 +314,17 @@ drawDebugHudTabs cb debugFont activeMode hudGeometry = do
         label <- fitDebugHudLabel debugFont width mode
         drawDebugHudCenteredLines cb debugFont label (if active then activeText else inactiveText) controlGeometry
 
-drawDebugHudControlGeometry :: CanvasBase -> CanvasBaseGeometry -> GodotColor -> GodotColor -> IO ()
+drawDebugHudControlGeometry :: GodotNode2D -> CanvasBaseGeometry -> GodotColor -> GodotColor -> IO ()
 drawDebugHudControlGeometry cb geometry fillColor borderColor = do
   rect <- canvasBaseGeometryToGodotRect2 geometry
   G.draw_rect cb rect fillColor True 1.0 False
   G.draw_rect cb rect borderColor False 1.0 False
 
-drawDebugHudCenteredText :: CanvasBase -> GodotDynamicFont -> String -> GodotColor -> CanvasBaseGeometry -> IO ()
+drawDebugHudCenteredText :: GodotNode2D -> GodotDynamicFont -> String -> GodotColor -> CanvasBaseGeometry -> IO ()
 drawDebugHudCenteredText cb debugFont text color geometry =
   drawDebugHudCenteredLines cb debugFont [text] color geometry
 
-drawDebugHudCenteredLines :: CanvasBase -> GodotDynamicFont -> [String] -> GodotColor -> CanvasBaseGeometry -> IO ()
+drawDebugHudCenteredLines :: GodotNode2D -> GodotDynamicFont -> [String] -> GodotColor -> CanvasBaseGeometry -> IO ()
 drawDebugHudCenteredLines cb debugFont texts color geometry = do
   fontHeight <- G.get_height (safeCast debugFont :: GodotFont)
   fontAscent <- G.get_ascent (safeCast debugFont :: GodotFont)
@@ -338,7 +338,7 @@ drawDebugHudCenteredLines cb debugFont texts color geometry = do
   forM_ (zip [0 :: Int ..] texts) $ \(lineIndex, text) ->
     drawDebugHudCenteredLine cb debugFont text color (left + textInset) (firstBaseline + lineStep * fromIntegral lineIndex) availableWidth
 
-drawDebugHudCenteredLine :: CanvasBase -> GodotDynamicFont -> String -> GodotColor -> Float -> Float -> Float -> IO ()
+drawDebugHudCenteredLine :: GodotNode2D -> GodotDynamicFont -> String -> GodotColor -> Float -> Float -> Float -> IO ()
 drawDebugHudCenteredLine cb debugFont text color left baseline availableWidth =
   bracket
     (toLowLevel (pack text) :: IO GodotString)

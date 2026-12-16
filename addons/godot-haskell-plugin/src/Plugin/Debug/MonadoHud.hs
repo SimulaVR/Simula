@@ -371,7 +371,7 @@ formatErrors snapshot =
     [] -> []
     errors -> "" : "Errors:" : errors
 
-drawDebugHudMonado :: CanvasBase -> DebugMonadoHudSnapshot -> GodotDynamicFont -> Float -> Float -> Float -> Float -> IO ()
+drawDebugHudMonado :: GodotNode2D -> DebugMonadoHudSnapshot -> GodotDynamicFont -> Float -> Float -> Float -> Float -> IO ()
 drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight = do
   debugPutStrLn "Plugin.Debug.MonadoHud.drawDebugHudMonado"
   G.set_size debugFont 16

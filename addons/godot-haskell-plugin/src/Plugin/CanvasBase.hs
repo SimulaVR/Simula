@@ -12,6 +12,7 @@ module Plugin.CanvasBase where
 import Control.Exception
 import Data.Colour
 import Data.Colour.SRGB.Linear
+import Data.Time.Clock (UTCTime)
 
 import Control.Monad
 import Data.Coerce
@@ -74,12 +75,14 @@ instance NativeScript CanvasBase where
     CanvasBase (safeCast obj)
                   <$> atomically (newTVar (error "Failed to initialize CanvasBase."))
                   <*> atomically (newTVar (error "Failed to initialize CanvasBase."))
+                  <*> newTVarIO Nothing
                   <*> atomically (newTVar (error "Failed to initialize CanvasBase."))
                   <*> atomically (newTVar (error "Failed to initialize CanvasBase."))
   classMethods =
     [
       func NoRPC "_process" (catchGodot Plugin.CanvasBase._process)
     , func NoRPC "_draw" (catchGodot Plugin.CanvasBase._draw)
+    , func NoRPC "draw_timing_layer" (catchGodot drawTimingLayer)
     , func NoRPC "_ready" (catchGodot Plugin.CanvasBase._ready)
     ]
 
@@ -156,8 +159,7 @@ _draw cb gvArgs = profileScope "CanvasBase._draw" $ do
     drawGreenGeometryBordersWithOffsets cb gsvs
 
   -- Debug HUD can show targetted, uncluttered messages on gsvs
-  when debugHudActive $
-    drawDebugHud cb gsvs
+  if debugHudActive then drawDebugHud cb gsvs else clearTimingLayer cb
 
   -- Draw cursor
   drawCursor cb gsvs
@@ -294,8 +296,17 @@ _draw cb gvArgs = profileScope "CanvasBase._draw" $ do
       hudRect <- canvasBaseGeometryToGodotRect2 (debugHudGeometriesBackgroundGeometry debugHudGeometries)
       backgroundColor <- (toLowLevel $ (rgb 0.0 0.0 0.0) `withOpacity` 0.82) :: IO GodotColor
       textColor <- (toLowLevel $ (rgb 1.0 1.0 1.0) `withOpacity` 1.0) :: IO GodotColor
-      G.draw_rect cb hudRect backgroundColor True 1.0 False
-      drawDebugHudTabs cb debugHudTabFont activeMode (debugHudGeometriesTabBarGeometry debugHudGeometries)
+      let drawBackground node = do
+            G.draw_rect node hudRect backgroundColor True 1.0 False
+            drawDebugHudTabs node debugHudTabFont activeMode (debugHudGeometriesTabBarGeometry debugHudGeometries)
+      case maybeDebugMonadoSnapshot of
+        Nothing -> clearTimingLayer cb >> drawBackground (safeCast cb)
+        Just snapshot -> do
+          let bounds = (viewportBaseWidth, hudTop, hudHeight)
+          updateTimingLayer cb (debugMonadoHudSnapshotUpdatedAt snapshot) bounds $ \layer -> do
+            drawBackground layer
+            drawDebugHudMonado layer snapshot debugContentFont (fromIntegral padding) contentStartY
+              (viewportBaseWidth - fromIntegral padding * 2) (fromIntegral monadoHudReservedHeight)
       when depthFirstThumbnailsActive $
         drawDebugHudDepthFirstThumbnails cb gsvs debugContentFont $
           CanvasBaseGeometry
@@ -318,12 +329,6 @@ _draw cb gvArgs = profileScope "CanvasBase._draw" $ do
           (contentStartY + fromIntegral depthFirstThumbnailsHeight + fromIntegral damagedRegionThumbnailsHeight)
           (viewportBaseWidth - fromIntegral padding * 2)
           (fromIntegral memoryHudReservedHeight)
-      forM_ maybeDebugMonadoSnapshot $ \debugMonadoSnapshot ->
-        drawDebugHudMonado cb debugMonadoSnapshot debugContentFont
-          (fromIntegral padding)
-          (contentStartY + fromIntegral depthFirstThumbnailsHeight + fromIntegral damagedRegionThumbnailsHeight + fromIntegral memoryHudReservedHeight)
-          (viewportBaseWidth - fromIntegral padding * 2)
-          (fromIntegral monadoHudReservedHeight)
       forM_ maybeDebugProfileSnapshot $ \debugProfileSnapshot ->
         drawDebugHudProfileUsage cb debugProfileSnapshot debugContentFont
           (fromIntegral padding)
@@ -825,3 +830,36 @@ _draw cb gvArgs = profileScope "CanvasBase._draw" $ do
                atomically $ writeTVar (gsvs ^. gsvsScreenshotCoords) (Nothing, Nothing)
              _ -> return ()
         _ -> return ()
+
+-- Godot retains a CanvasItem's commands between updates. Keep the table and
+-- its tabs and background behind the live cursor and messages on CanvasBase.
+updateTimingLayer :: CanvasBase -> UTCTime -> (Float, Float, Float) -> (GodotNode2D -> IO ()) -> IO ()
+updateTimingLayer cb stamp bounds draw = do
+  cached <- readTVarIO (_cbTimingLayer cb)
+  let refresh node = do
+        atomically $ writeTVar (_cbTimingLayer cb) (Just (TimingLayer node stamp bounds (draw node)))
+        G.update node
+  case cached of
+    Nothing -> do
+      node <- unsafeInstance GodotNode2D "Node2D"
+      G.set_draw_behind_parent node True
+      connectGodotSignal node "draw" cb "draw_timing_layer" []
+      addChild cb node
+      refresh node
+    Just (TimingLayer node oldStamp oldBounds _)
+      | oldBounds /= bounds -> refresh node
+      | oldStamp == stamp -> return ()
+      | otherwise -> refresh node
+
+drawTimingLayer :: CanvasBase -> [GodotVariant] -> IO ()
+drawTimingLayer cb _ = do
+  cached <- readTVarIO (_cbTimingLayer cb)
+  forM_ cached $ \(TimingLayer _ _ _ draw) -> draw
+
+clearTimingLayer :: CanvasBase -> IO ()
+clearTimingLayer cb = do
+  cached <- readTVarIO (_cbTimingLayer cb)
+  forM_ cached $ \(TimingLayer node _ _ _) -> do
+    atomically $ writeTVar (_cbTimingLayer cb) Nothing
+    G.hide node
+    G.queue_free node
