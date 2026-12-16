@@ -530,12 +530,12 @@ emptyPendingMonadoCompositorTiming =
 
 monadoAppObservedTotalMs :: MonadoAppTiming -> Double
 monadoAppObservedTotalMs timing =
-  -- HUD "monado app (openxr rendering) time" actual.
+  -- HUD "monado app time" actual.
   monadoAppCpuObservedMs timing + monadoAppDrawObservedMs timing + monadoAppGpuObservedMs timing
 
 monadoAppEstimatedTotalMs :: MonadoAppTiming -> Double
 monadoAppEstimatedTotalMs timing =
-  -- HUD "monado app (openxr rendering) time" estimate. Newer Monado logs the
+  -- HUD "monado app time" estimate. Newer Monado logs the
   -- effective scheduling estimate, including U_PACING_APP_MIN_TIME_MS; older
   -- logs only expose the raw CPU/draw/GPU component estimates.
   case monadoAppEffectiveEstimateMs timing of

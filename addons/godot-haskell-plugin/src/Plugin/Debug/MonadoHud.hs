@@ -460,7 +460,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
     avgWidth
     worstWindowWidth
     worstSessionWidth
-    (tableTop + lineStep)
+    (tableTop + 5)
   where
     drawRows
       colorForTone
@@ -482,7 +482,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
       avgWidth
       worstWindowWidth
       worstSessionWidth
-      firstBaseline = do
+      tableHeaderBottom = do
         let appTiming = debugMonadoHudSnapshotLatestAppTiming snapshot
         let compTiming = debugMonadoHudSnapshotLatestCompositorTiming snapshot
         let latestAppEstimate = monadoAppEstimatedTotalMs <$> appTiming
@@ -580,7 +580,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
         let (intervalLatest, intervalAvg, intervalWorstWindow, intervalWorstSession) = debugMonadoHudSnapshotFrameInterval snapshot
         let (presentationLatest, presentationAvg, presentationWorstWindow, presentationWorstSessionMs) = debugMonadoHudSnapshotPresentation snapshot
         let (predictedLatest, predictedAvg, predictedWindow, predictedSession) = debugMonadoHudSnapshotPredictedDisplay snapshot
-        let rows =
+        let eventRows =
               [ eventRow
                   "compositor probably missed frame warning"
                   (debugMonadoHudSnapshotDisplayMissCount snapshot)
@@ -599,7 +599,9 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   Nothing
                   Nothing
                   Nothing
-              , actualOnlyTimingRowWithLatestCell
+              ]
+        let breakdownRows =
+              [ actualOnlyTimingRowWithLatestCell
                   "godot pre-openxr work"
                   (Just $ debugMonadoHudSnapshotOpenXRFrameTimingSampleCount snapshot)
                   (missingOpenXRLatestCell (openXRFrameTimingSampleGodotFrameStartToXrWaitFrameMs <$> debugMonadoHudSnapshotLatestOpenXRFrameTimingSample snapshot))
@@ -632,7 +634,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   (debugMonadoHudSnapshotWorstOpenXRXrWaitFrameSleepSessionMs snapshot)
                   False
               , timingRow
-                  "monado app (openxr rendering) time"
+                  "monado app time"
                   latestAppEstimate
                   latestAppActual
                   (debugMonadoHudSnapshotAvgAppEstimateMs snapshot)
@@ -707,7 +709,7 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                       (debugMonadoHudSnapshotAvgCompositorInferredGpuDoneToDesiredMs snapshot)
                       (debugMonadoHudSnapshotWorstCompositorInferredGpuDoneToDesiredWindowMs snapshot)
                       (debugMonadoHudSnapshotWorstCompositorInferredGpuDoneToDesiredSessionMs snapshot)
-                      (slack <= 0.5)
+                      False
                   _ -> timingRow
                     "monado presentation margin"
                     latestTargetMargin
@@ -718,11 +720,10 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                     (debugMonadoHudSnapshotWorstPresentMarginWindowMs snapshot)
                     (debugMonadoHudSnapshotWorstTargetMarginSessionMs snapshot)
                     (debugMonadoHudSnapshotWorstPresentMarginSessionMs snapshot)
-                    (maybe False (<= 0.5) latestMarginActual)
-              , (actualOnlyTimingRow "HIGH-LEVEL TIMING STATS" Nothing Nothing Nothing Nothing False)
-                  { monadoHudRowLatest = [], monadoHudRowAverage = []
-                  , monadoHudRowWorstWindow = [], monadoHudRowWorstSession = [] }
-              , (actualOnlyTimingRow "Headset refresh rate" Nothing Nothing Nothing Nothing False)
+                    False
+              ]
+        let statsRows =
+              [ (actualOnlyTimingRow "Headset refresh rate" Nothing Nothing Nothing Nothing False)
                   { monadoHudRowLatest = plainMonadoHudCell MonadoHudToneNeutral (formatMonadoHudRefreshRate snapshot)
                   , monadoHudRowAverage = []
                   , monadoHudRowWorstWindow = [], monadoHudRowWorstSession = [] }
@@ -737,43 +738,59 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
                   else actualOnlyTimingRow "Frame start -> display"
                          presentationLatest presentationAvg presentationWorstWindow presentationWorstSessionMs False
               ]
-        let highLevelStatsStart = List.length rows - 5
-        let sectionGapAt rowIndex =
-              (if rowIndex >= 3 then lineStep * 2 else 0)
-              + (if rowIndex >= highLevelStatsStart then lineStep else 0)
-        forM_ (take rowsAvailable $ zip [0 :: Int ..] rows) $ \(rowIndex, row) -> do
-          let sectionGap = sectionGapAt rowIndex
-          let baseline = firstBaseline + lineStep * fromIntegral rowIndex + sectionGap
-          let color =
-                if monadoHudRowHot row
-                  then hotColor
-                  else
-                    if monadoHudRowWarn row
-                      then warnColor
-                      else neutralColor
-          -- Timing rows have no counters; use that space for the longer labels.
-          latestTextWidth <- sum <$> mapM (measureTextWidth . monadoHudCellSegmentText) (monadoHudRowLatest row)
-          let labelWidth = if null (monadoHudRowCount row) && null (monadoHudRowRate row)
-                then max metricWidth (latestRight - left - latestTextWidth - 16)
-                else metricWidth
-          drawBoldText (monadoHudRowMetric row) color left baseline labelWidth
-          drawRightAlignedText (monadoHudRowCount row) color countRight baseline countWidth
-          drawRightAlignedText (monadoHudRowRate row) color rateRight baseline rateWidth
-          drawRightAlignedSegments colorForTone (monadoHudRowLatest row) latestRight baseline latestWidth
-          drawRightAlignedSegments colorForTone (monadoHudRowAverage row) avgRight baseline avgWidth
-          drawRightAlignedSegments colorForTone (monadoHudRowWorstWindow row) worstWindowRight baseline worstWindowWidth
-          drawRightAlignedSegments colorForTone (monadoHudRowWorstSession row) worstSessionRight baseline worstSessionWidth
-          drawHorizontalLine lineColor (baseline + 5)
+        let sections =
+              [ ("Frame miss events", eventRows)
+              , ("Frame timing breakdown", breakdownRows)
+              , ("High-level timing stats", statsRows)
+              ]
+        let sectionBlue = rgb 0.38 0.70 1.0
+        sectionFill <- toLowLevel (sectionBlue `withOpacity` 0.14) :: IO GodotColor
+        sectionAccent <- toLowLevel (sectionBlue `withOpacity` 1.0) :: IO GodotColor
+        sectionText <- toLowLevel (rgb 0.82 0.91 1.0 `withOpacity` 1.0) :: IO GodotColor
+        let bottom = top + availableHeight
+            ascent = debugMonadoHudFontAscentPixels
+            drawSection y (title, rows) = do
+              let bandTop = y + 8
+                  bandHeight = lineStep + 6
+                  rowsTop = bandTop + bandHeight + 4
+              -- Keep the heading with at least its first metric.
+              when (rowsTop + lineStep <= bottom) $ do
+                band <- toLowLevel (V2 (V2 left bandTop) (V2 availableWidth bandHeight)) :: IO GodotRect2
+                accent <- toLowLevel (V2 (V2 left bandTop) (V2 3 bandHeight)) :: IO GodotRect2
+                G.draw_rect cb band sectionFill True 1.0 False
+                G.draw_rect cb accent sectionAccent True 1.0 False
+                drawBoldText title sectionText (left + 12) (bandTop + 3 + ascent) (max 1 (availableWidth - 16))
+                forM_ (zip [0 :: Int ..] rows) $ \(index, row) -> do
+                  let rowTop = rowsTop + fromIntegral index * lineStep
+                  when (rowTop + lineStep <= bottom) $ drawRow rowTop row
+              return (rowsTop + fromIntegral (List.length rows) * lineStep)
+            drawRow rowTop row = do
+              let baseline = rowTop + ascent
+              let color =
+                    if monadoHudRowHot row
+                      then hotColor
+                      else
+                        if monadoHudRowWarn row
+                          then warnColor
+                          else neutralColor
+              -- Timing rows have no counters; use that space for the longer labels.
+              latestTextWidth <- sum <$> mapM (measureTextWidth . monadoHudCellSegmentText) (monadoHudRowLatest row)
+              let labelWidth = if null (monadoHudRowCount row) && null (monadoHudRowRate row)
+                    then max metricWidth (latestRight - left - latestTextWidth - 16)
+                    else metricWidth
+              drawBoldText (monadoHudRowMetric row) color left baseline labelWidth
+              drawRightAlignedText (monadoHudRowCount row) color countRight baseline countWidth
+              drawRightAlignedText (monadoHudRowRate row) color rateRight baseline rateWidth
+              drawRightAlignedSegments colorForTone (monadoHudRowLatest row) latestRight baseline latestWidth
+              drawRightAlignedSegments colorForTone (monadoHudRowAverage row) avgRight baseline avgWidth
+              drawRightAlignedSegments colorForTone (monadoHudRowWorstWindow row) worstWindowRight baseline worstWindowWidth
+              drawRightAlignedSegments colorForTone (monadoHudRowWorstSession row) worstSessionRight baseline worstSessionWidth
+              drawHorizontalLine lineColor (rowTop + lineStep)
+        rowsBottom <- foldM drawSection tableHeaderBottom sections
         case debugMonadoHudSnapshotErrors snapshot of
-          err : _ -> do
-            let visibleRows = min rowsAvailable (List.length rows)
-            let sectionGap = sectionGapAt visibleRows
-            let baseline = firstBaseline + lineStep * fromIntegral visibleRows + sectionGap
-            drawText (fitTextForWidth availableWidth err) hotColor left baseline availableWidth
-          [] -> return ()
-
-    rowsAvailable =
-      max 0 (floor ((availableHeight - 4 * debugMonadoHudLineStepPixels) / debugMonadoHudLineStepPixels) :: Int)
+          err : _ | rowsBottom + lineStep <= bottom ->
+            drawText (fitTextForWidth availableWidth err) hotColor left (rowsBottom + ascent) availableWidth
+          _ -> return ()
 
     drawEventStrip stripTop stripHeight = do
       displayMissColor <- (toLowLevel $ (rgb 1.0 0.22 0.16) `withOpacity` 0.98) :: IO GodotColor
