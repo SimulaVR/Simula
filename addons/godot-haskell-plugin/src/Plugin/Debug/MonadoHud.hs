@@ -176,6 +176,7 @@ formatDebugMonadoHudLiveSnapshot snapshot =
     [ "SIMULA_DEBUG_MONADO_HUD live"
     , "updated: " ++ show (debugMonadoHudSnapshotUpdatedAt snapshot)
     , "log: " ++ debugMonadoHudSnapshotLogPath snapshot
+    , "min_comp_time_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotCompFloor snapshot)
     , "min_app_time_ms: " ++ formatMaybeMs (debugMonadoHudSnapshotAppFloor snapshot)
     , "window_s: " ++ formatSecondsValue (debugMonadoHudSnapshotWindowSeconds snapshot)
     , "latest_frame_start_to_frame_start_ms: " ++ formatMaybeMs intervalLatest
@@ -419,18 +420,25 @@ drawDebugHudMonado cb snapshot debugFont left top availableWidth availableHeight
           MonadoHudToneHot -> hotColor
           MonadoHudToneWarn -> warnColor
   let headerBaseline = top + fontAscent
-  let headerText = formatMonadoHudHeader snapshot
-  drawText headerText headerColor left headerBaseline availableWidth
-  forM_ (debugMonadoHudSnapshotAppFloor snapshot) $ \_ ->
-    forM_ appFloorButtons $ \(_, glyph, offset) ->
-      drawText glyph headerColor (left + offset) headerBaseline appFloorButtonWidth
-  drawColorLegend
-    [ (estimateColor, " = monado's estimate or target    ")
-    , (headerColor, " = actually measured value    ")
-    , (aheadColor, " = positive difference    ")
-    , (hotColor, " = negative difference")
-    ]
-    (left + maximum [offset + appFloorButtonWidth | (_, _, offset) <- appFloorButtons] + 8) headerBaseline (left + availableWidth)
+  let afterButtons start = start + 3 * floorButtonWidth + 12
+      legendStart = afterButtons (compButtonStart snapshot)
+      compStart = afterButtons appButtonStart
+      compText = "min comp time=" ++ formatMaybeMs (debugMonadoHudSnapshotCompFloor snapshot)
+  drawText (formatMonadoHudHeader snapshot) headerColor left headerBaseline appButtonStart
+  drawText compText headerColor (left + compStart) headerBaseline (compButtonStart snapshot - compStart)
+  forM_ (floorButtons snapshot) $ \(_, _, glyph, offset) ->
+    drawText glyph headerColor (left + offset) headerBaseline floorButtonWidth
+  let legend
+        | availableWidth - legendStart < 900 =
+            [ (estimateColor, " estimate/target    "), (headerColor, " measured    ")
+            , (aheadColor, " positive delta    "), (hotColor, " negative delta") ]
+        | otherwise =
+            [ (estimateColor, " = monado's estimate or target    ")
+            , (headerColor, " = actually measured value    ")
+            , (aheadColor, " = positive difference    ")
+            , (hotColor, " = negative difference")
+            ]
+  drawColorLegend legend (left + legendStart) headerBaseline (left + availableWidth)
   drawEventStrip stripTop stripHeight
   drawBoldText "metric" headerColor left tableTop metricWidth
   drawRightAlignedBoldText "count (window)" headerColor countRight tableTop countWidth

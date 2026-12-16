@@ -157,12 +157,14 @@ trimSeqToLast maxCount values =
 
 consumeMonadoHudLine :: String -> UTCTime -> MonadoHudState -> String -> MonadoHudState
 consumeMonadoHudLine pid now state line
-  | "HUD_APP_MIN_TIME_V1" `List.isInfixOf` line
-  , [_, owner, value] <- dropWhile (/= "HUD_APP_MIN_TIME_V1") (words line)
+  | "_MIN_TIME_V1" `List.isInfixOf` line
+  , [tag, owner, value] <- dropWhile (`notElem` ["HUD_APP_MIN_TIME_V1", "HUD_COMP_MIN_TIME_V1"]) (words line)
   , owner == "pid=" ++ pid
   , Just raw <- List.stripPrefix "ms=" value
   , Just ms <- readMaybe raw =
-      state { monadoHudStateAppFloor = Just (now, ms) }
+      if tag == "HUD_APP_MIN_TIME_V1"
+        then state { monadoHudStateAppFloor = Just (now, ms) }
+        else state { monadoHudStateCompFloor = Just (now, ms) }
 consumeMonadoHudLine _ now state line =
   updateMonadoCompositorTiming now line $
     updateMonadoAppTiming now line $

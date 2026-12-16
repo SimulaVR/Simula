@@ -14,7 +14,7 @@
       url = "git+https://github.com/SimulaVR/godot-haskell?rev=2ca4d94b819cce18f68f7013cac482b3f083fbe8&submodules=1";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    monado.url = "git+https://github.com/SimulaVR/monado-xv?rev=e80072645b2e598d731ac9a8cc17cdf3062c2cf9&submodules=1";
+    monado.url = "git+https://github.com/SimulaVR/monado-xv?rev=58980acf60dfd27e12762b06daf73de423db3da0&submodules=1";
     environments = {
       url = "git+https://github.com/SimulaVR/environments?rev=91bb3777d558e809be12bcc94f6c984487994765";
       flake = false;

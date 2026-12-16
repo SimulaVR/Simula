@@ -23,9 +23,8 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotLatestDisplayMissMs = lastMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissWindowMs = maxMaybe $ mapMaybe monadoHudFrameSkipEventMs displayMisses
     , debugMonadoHudSnapshotWorstDisplayMissSessionMs = monadoHudStateWorstDisplayMissSessionMs state
-    , debugMonadoHudSnapshotAppFloor = do
-        (at, ms) <- monadoHudStateAppFloor trimmed
-        if diffUTCTime now at <= 3 then Just ms else Nothing
+    , debugMonadoHudSnapshotAppFloor = recentFloor (monadoHudStateAppFloor trimmed)
+    , debugMonadoHudSnapshotCompFloor = recentFloor (monadoHudStateCompFloor trimmed)
     , debugMonadoHudSnapshotPresentation = presentationStatistics (monadoHudStatePresentation trimmed)
     , debugMonadoHudSnapshotPredictedDisplay = predictedDisplayStatistics (monadoHudStatePresentation trimmed)
     , debugMonadoHudSnapshotFrameInterval =
@@ -119,6 +118,9 @@ buildDebugMonadoHudSnapshot now path state =
     , debugMonadoHudSnapshotErrors = List.take 8 (monadoHudStateErrors state)
     }
   where
+    recentFloor sample = do
+      (at, ms) <- sample
+      if diffUTCTime now at <= 3 then Just ms else Nothing
     trimmed = trimMonadoHudState now state
     frameSkipEvents = Foldable.toList (monadoHudStateFrameSkipEvents trimmed)
     appSamples = Foldable.toList (monadoHudStateAppTimingSamples trimmed)

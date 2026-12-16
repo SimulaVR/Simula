@@ -128,7 +128,7 @@ handleDebugHudClick gsvs coords pressed buttonIndex =
               if debugHudRuntimeActiveMode state == DebugHudProfile
                 then handleDebugProfileHudClick gss gsvs coords pressed
                 else if debugHudRuntimeActiveMode state == DebugHudMonado
-                  then handleAppFloorClick hudGeometry coords pressed
+                  then handlePacingFloorClick hudGeometry coords pressed
                   else return False
             Just DebugHudControlClose -> do
               when pressed $
@@ -139,37 +139,33 @@ handleDebugHudClick gsvs coords pressed buttonIndex =
                 selectDebugHudMode gss mode
               return True
 
-handleAppFloorClick :: CanvasBaseGeometry -> CanvasBaseCoordinates -> Bool -> IO Bool
-handleAppFloorClick geometry coords pressed = do
+handlePacingFloorClick :: CanvasBaseGeometry -> CanvasBaseCoordinates -> Bool -> IO Bool
+handlePacingFloorClick geometry coords pressed = do
   let (x, y) = canvasBaseCoordinatesTuple coords
       (_, tabTop, width, tabHeight) = canvasBaseGeometryTuple geometry
       padding = fromIntegral debugHudPaddingPixels
       top = tabTop + tabHeight + padding
-      inside start = x >= padding + start && x < padding + start + appFloorButtonWidth
-      control = List.find (\(_, _, start) -> inside start) appFloorButtons
+      inside (_, _, _, start) = x >= padding + start && x < padding + start + floorButtonWidth
   cached <- readTVarIO debugMonadoHudSnapshotCacheVar
-  case (control, cached >>= debugMonadoHudSnapshotAppFloor . snd) of
-    (Just (button, _, _), Just _) | y >= top && y < top + debugMonadoHudLineStepPixels && x < width -> do
+  case cached >>= List.find inside . floorButtons . snd of
+    Just (target, button, _, _) | y >= top && y < top + debugMonadoHudLineStepPixels && x < width -> do
       when pressed $ do
-        result <- try (changeAppFloor button) :: IO (Either IOException ())
+        result <- try (changePacingFloor target button) :: IO (Either IOException ())
         case result of
           Left err -> atomically $ modifyTVar' debugMonadoHudStateVar $
-            recordMonadoHudError ("min app time: " ++ displayException err)
+            recordMonadoHudError ("min " ++ floorName target ++ " time: " ++ displayException err)
           Right () -> return ()
       return True
     _ -> return False
 
-changeAppFloor :: AppFloorButton -> IO ()
-changeAppFloor button = do
+changePacingFloor :: PacingFloor -> FloorButton -> IO ()
+changePacingFloor target button = do
   let local = "./submodules/monado/build/src/xrt/targets/ctl/monado-ctl"
   configured <- lookupEnv "SIMULA_MONADO_CTL"
   localBuilt <- doesFileExist local
   let ctl = Maybe.fromMaybe (if localBuilt then local else "monado-ctl") configured
-  owner <- ("pid:" ++) . show <$> getProcessID
-  let args = case button of
-        LowerAppFloor -> ["--adjust-min-app-time-ms", owner, "-0.5"]
-        RaiseAppFloor -> ["--adjust-min-app-time-ms", owner, "0.5"]
-        ToggleAppFloorDefault -> ["--toggle-min-app-time-ms", owner]
+  pid <- getProcessID
+  let args = floorCommand (show pid) target button
   (status, _, err) <- readProcessWithExitCode ctl args ""
   case status of
     ExitSuccess -> return ()

@@ -6,6 +6,7 @@ import Data.Time.Clock
 import Data.Word
 import Foreign
 import Foreign.C
+import Numeric (showFFloat)
 import System.Environment
 import System.IO.Unsafe
 import Text.Read (readMaybe)
@@ -18,15 +19,48 @@ debugMonadoHudEnabled :: IO Bool
 debugMonadoHudEnabled =
   debugHudModeActive DebugHudMonado
 
-data AppFloorButton = LowerAppFloor | RaiseAppFloor | ToggleAppFloorDefault
+data PacingFloor = AppFloor | CompFloor deriving (Eq, Show)
+data FloorButton = LowerFloor | RaiseFloor | ToggleFloorDefault deriving (Eq, Show)
 
--- Consecutive hit boxes shared by the header renderer and the click handler.
-appFloorButtons :: [(AppFloorButton, String, Float)]
-appFloorButtons = zipWith place [0..] [(LowerAppFloor, "⬇"), (RaiseAppFloor, "⬆"), (ToggleAppFloorDefault, "🇩")]
-  where place index (button, glyph) = (button, glyph, 274 + index * appFloorButtonWidth)
+floorValue :: PacingFloor -> DebugMonadoHudSnapshot -> Maybe Double
+floorValue AppFloor = debugMonadoHudSnapshotAppFloor
+floorValue CompFloor = debugMonadoHudSnapshotCompFloor
 
-appFloorButtonWidth :: Float
-appFloorButtonWidth = 20
+floorName :: PacingFloor -> String
+floorName AppFloor = "app"
+floorName CompFloor = "comp"
+
+floorButtonWidth :: Float
+floorButtonWidth = 20
+
+-- OpenSans at 16px advances 9px per digit. Keep 3px after the formatted value.
+compButtonStart :: DebugMonadoHudSnapshot -> Float
+compButtonStart snapshot =
+  case debugMonadoHudSnapshotCompFloor snapshot of
+    Just ms -> 520 + 9 * fromIntegral (length (showFFloat (Just 2) ms "") - 4)
+    Nothing -> 520
+
+appButtonStart :: Float
+appButtonStart = 274
+
+floorButtons :: DebugMonadoHudSnapshot -> [(PacingFloor, FloorButton, String, Float)]
+floorButtons snapshot =
+  [ (target, button, glyph, start + index * floorButtonWidth)
+  | (target, start) <- [(AppFloor, appButtonStart), (CompFloor, compButtonStart snapshot)]
+  , Just _ <- [floorValue target snapshot]
+  , (index, button, glyph) <- [(0, LowerFloor, "⬇"), (1, RaiseFloor, "⬆"), (2, ToggleFloorDefault, "🇩")]
+  ]
+
+floorCommand :: String -> PacingFloor -> FloorButton -> [String]
+floorCommand pid target button =
+  let owner = case target of
+        AppFloor -> ["pid:" ++ pid]
+        CompFloor -> [] -- One compositor is shared by the whole service.
+      (action, args) = case button of
+        LowerFloor -> ("adjust", ["-0.5"])
+        RaiseFloor -> ("adjust", ["0.5"])
+        ToggleFloorDefault -> ("toggle", [])
+  in ["--" ++ action ++ "-min-" ++ floorName target ++ "-time-ms"] ++ owner ++ args
 
 debugMonadoHudHeight :: Int
 debugMonadoHudHeight = 542
@@ -307,6 +341,7 @@ data MonadoHudState = MonadoHudState
   , monadoHudStateAppTimingSamples        :: Seq (MonadoTimed MonadoAppTiming)
   , monadoHudStateCompositorTimingSamples :: Seq (MonadoTimed MonadoCompositorTiming)
   , monadoHudStateAppFloor :: Maybe (UTCTime, Double)
+  , monadoHudStateCompFloor :: Maybe (UTCTime, Double)
   , monadoHudStatePresentation :: PresentationState
   , monadoHudStateFrameIntervalsMs :: Seq (MonadoTimed Double)
   , monadoHudStateWorstFrameIntervalSessionMs :: Maybe Double
@@ -369,6 +404,7 @@ data DebugMonadoHudSnapshot = DebugMonadoHudSnapshot
   , debugMonadoHudSnapshotWorstDisplayMissWindowMs :: Maybe Double
   , debugMonadoHudSnapshotWorstDisplayMissSessionMs :: Maybe Double
   , debugMonadoHudSnapshotAppFloor :: Maybe Double
+  , debugMonadoHudSnapshotCompFloor :: Maybe Double
   , debugMonadoHudSnapshotPresentation :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotPredictedDisplay :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
   , debugMonadoHudSnapshotFrameInterval :: (Maybe Double, Maybe Double, Maybe Double, Maybe Double)
@@ -472,6 +508,7 @@ emptyMonadoHudState =
     , monadoHudStateAppTimingSamples = Seq.empty
     , monadoHudStateCompositorTimingSamples = Seq.empty
     , monadoHudStateAppFloor = Nothing
+    , monadoHudStateCompFloor = Nothing
     , monadoHudStatePresentation = emptyPresentationState
     , monadoHudStateFrameIntervalsMs = Seq.empty
     , monadoHudStateWorstFrameIntervalSessionMs = Nothing
