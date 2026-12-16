@@ -62,16 +62,21 @@ data MonadoHudRow = MonadoHudRow
 
 getDebugMonadoHudSnapshot :: IO DebugMonadoHudSnapshot
 getDebugMonadoHudSnapshot = do
-  path <- getDebugMonadoHudLogPath
   setDebugMonadoHudOpenXRFrameTimingActive True
   now <- getCurrentTime
   cached <- readTVarIO debugMonadoHudSnapshotCacheVar
   case cached of
-    Just (cachedAt, snapshot)
-      | diffUTCTime now cachedAt < debugMonadoHudSnapshotIntervalInSeconds ->
+    Just (lastRead, snapshot)
+      | diffUTCTime now (debugMonadoHudSnapshotUpdatedAt snapshot) < debugMonadoHudSnapshotIntervalInSeconds -> do
+          -- Consume small log batches between snapshots. All windows share the cursor.
+          when (diffUTCTime now lastRead >= 1/60) $ do
+            refreshMonadoLog now (debugMonadoHudSnapshotLogPath snapshot)
+            atomically $ writeTVar debugMonadoHudSnapshotCacheVar (Just (now, snapshot))
           return snapshot
     _ -> do
-      refreshDebugMonadoHudState now path
+      path <- getDebugMonadoHudLogPath
+      refreshMonadoLog now path
+      refreshMonadoSamples now
       state <- readTVarIO debugMonadoHudStateVar
       refreshRate <- readOpenXRRefreshRateHz
       let snapshot = (buildDebugMonadoHudSnapshot now path state)
@@ -80,8 +85,8 @@ getDebugMonadoHudSnapshot = do
       queueDebugMonadoHudOutput snapshot
       return snapshot
 
-refreshDebugMonadoHudState :: UTCTime -> FilePath -> IO ()
-refreshDebugMonadoHudState now path = do
+refreshMonadoLog :: UTCTime -> FilePath -> IO ()
+refreshMonadoLog now path = do
   pid <- show <$> getProcessID
   exists <- doesFileExist path
   if not exists
@@ -101,6 +106,9 @@ refreshDebugMonadoHudState now path = do
           atomically $
             modifyTVar' debugMonadoHudStateVar $
               processMonadoHudChunk pid now path cursor resetLog chunk
+
+refreshMonadoSamples :: UTCTime -> IO ()
+refreshMonadoSamples now = do
   openXRDrain <- drainDebugMonadoHudOpenXRFrameTiming
   let openXRFrameTimingSamples = openXRFrameTimingDrainSamples openXRDrain
   atomically $ modifyTVar' debugMonadoHudStateVar $
