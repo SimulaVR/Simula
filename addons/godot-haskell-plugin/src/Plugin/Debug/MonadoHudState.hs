@@ -127,8 +127,8 @@ recordMonadoHudError err state =
 trimMonadoHudState :: UTCTime -> MonadoHudState -> MonadoHudState
 trimMonadoHudState now state =
   state
-    { monadoHudStatePresentation = trimPresentationState debugMonadoHudWindowInSeconds debugMonadoHudMaxTimingSamples now (monadoHudStatePresentation state)
-    , monadoHudStateFrameSkipEvents =
+    -- resolvePresentations trims its maps once per snapshot.
+    { monadoHudStateFrameSkipEvents =
         trimSeqToLast debugMonadoHudMaxEvents $
           Seq.dropWhileL (\event -> diffUTCTime now (monadoHudFrameSkipEventTime event) > debugMonadoHudWindowInSeconds) (monadoHudStateFrameSkipEvents state)
     , monadoHudStateAppTimingSamples =
