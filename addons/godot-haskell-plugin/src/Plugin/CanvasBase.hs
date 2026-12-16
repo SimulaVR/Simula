@@ -12,7 +12,9 @@ module Plugin.CanvasBase where
 import Control.Exception
 import Data.Colour
 import Data.Colour.SRGB.Linear
-import Data.Time.Clock (UTCTime)
+import Data.IORef (IORef, atomicModifyIORef', newIORef)
+import Data.Time.Clock (UTCTime, diffUTCTime)
+import System.IO.Unsafe (unsafePerformIO)
 
 import Control.Monad
 import Data.Coerce
@@ -849,7 +851,17 @@ updateTimingLayer cb stamp bounds draw = do
     Just (TimingLayer node oldStamp oldBounds _)
       | oldBounds /= bounds -> refresh node
       | oldStamp == stamp -> return ()
-      | otherwise -> refresh node
+      -- Don't starve a window if there are more panels than frames per second.
+      | diffUTCTime stamp oldStamp >= 2 * debugMonadoHudSnapshotIntervalInSeconds -> refresh node
+      | otherwise -> do
+          -- All windows share one snapshot. Rebuild one table per idle frame.
+          frame <- getEngine >>= G.get_idle_frames
+          previous <- atomicModifyIORef' lastTimingRefreshFrame (\f -> (frame, f))
+          when (frame /= previous) $ refresh node
+
+lastTimingRefreshFrame :: IORef Int
+lastTimingRefreshFrame = unsafePerformIO (newIORef (-1))
+{-# NOINLINE lastTimingRefreshFrame #-}
 
 drawTimingLayer :: CanvasBase -> [GodotVariant] -> IO ()
 drawTimingLayer cb _ = do
